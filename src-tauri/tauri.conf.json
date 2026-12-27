@@ -11,7 +11,6 @@
   "app": {
     "windows": [
       {
-        "title": "Middo",
         "width": 1280,
         "height": 820,
         "minWidth": 850,

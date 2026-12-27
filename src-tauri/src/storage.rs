@@ -6,8 +6,11 @@ use sqlx::{
 };
 use std::path::Path;
 
-pub const DB: &str =
-    "Cannot access Middo’s local database. Check available disk space and permissions.";
+pub const DB: &str = concat!(
+    "Cannot access ",
+    env!("APP_NAME"),
+    "’s local database. Check available disk space and permissions."
+);
 pub async fn open(path: &Path) -> Result<SqlitePool, &'static str> {
     let options = SqliteConnectOptions::new()
         .filename(path)
@@ -22,7 +25,7 @@ pub async fn open(path: &Path) -> Result<SqlitePool, &'static str> {
     sqlx::migrate!()
         .run(&pool)
         .await
-        .map_err(|_| "Middo database migration failed.")?;
+        .map_err(|_| concat!(env!("APP_NAME"), " database migration failed."))?;
     upgrade_read_state(&pool).await.map_err(|_| DB)?;
     Ok(pool)
 }

@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { BookOpen, Lock, Plug, X } from "lucide-react";
-import { github, type Discovery } from "../lib/native";
+import { APP_NAME, github, type Discovery } from "../lib/native";
 
 export function GithubConnection({
   add,
@@ -107,7 +107,8 @@ export function GithubConnection({
           </header>
           {!github.available() ? (
             <p>
-              Open Middo on desktop to connect using your OS credential store.
+              Open {APP_NAME} on desktop to connect using your OS credential
+              store.
             </p>
           ) : busy ? (
             <p role="status">{busy}</p>
@@ -180,7 +181,7 @@ export function GithubConnection({
                     />
                   </label>
                   <p>
-                    Middo verifies your account and repository list before{" "}
+                    {APP_NAME} verifies your account and repository list before{" "}
                     {saved ? "replacing the saved token" : "saving the token"}{" "}
                     in your OS credential store.
                   </p>

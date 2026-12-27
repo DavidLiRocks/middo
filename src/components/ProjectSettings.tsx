@@ -10,6 +10,7 @@ import {
   X,
   FolderGit2,
 } from "lucide-react";
+import { APP_NAME } from "../lib/native";
 import {
   workspace,
   type Folder,
@@ -105,7 +106,7 @@ export function ProjectSettings({
         {confirm ? (
           <>
             <p>
-              Remove this project from Middo and clear its cached issues,
+              Remove this project from {APP_NAME} and clear its cached issues,
               milestones, display name and folder link? Read history is kept for
               re-adding. Your files and GitHub repository stay untouched.
             </p>
@@ -122,7 +123,7 @@ export function ProjectSettings({
                 className="danger"
                 onClick={() => update({ kind: "remove" }, "")}
               >
-                Remove from Middo
+                Remove from {APP_NAME}
               </button>
             </div>
           </>
@@ -274,7 +275,7 @@ export function ProjectSettings({
                 <>
                   <p>
                     Optionally link a checkout on this device to open it from
-                    Middo. Choose the repository root.
+                    {APP_NAME}. Choose the repository root.
                   </p>
                   <button className="primary" onClick={pick}>
                     Choose folder…

@@ -95,7 +95,7 @@ fn more(headers: &HeaderMap) -> bool {
 
 fn client() -> Result<Client, &'static str> {
     Client::builder()
-        .user_agent(concat!("Middo/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!(env!("APP_NAME"), "/", env!("CARGO_PKG_VERSION")))
         .redirect(reqwest::redirect::Policy::none())
         .timeout(Duration::from_secs(20))
         .build()

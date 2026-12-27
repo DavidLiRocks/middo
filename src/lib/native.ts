@@ -1,4 +1,6 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
+export { productName as APP_NAME } from "../../src-tauri/tauri.conf.json";
+
 type AppInfo = { version: string; platform: string };
 export async function environment() {
   if (!isTauri()) return "Browser preview";

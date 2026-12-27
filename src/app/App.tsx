@@ -31,7 +31,7 @@ import { useReading } from "./useReading";
 import { useProjects } from "./useProjects";
 import { Choice } from "../components/Menu";
 import { Reader, Status } from "../components/Reader";
-import { environment } from "../lib/native";
+import { APP_NAME, environment } from "../lib/native";
 import { usePreferences } from "./preferences";
 
 type Model = ReturnType<typeof useProjects>;
@@ -53,7 +53,7 @@ function Sidebar({ model }: { model: Model }) {
     <aside>
       <div className="brand">
         <img src="/mark.png" alt="" width="24" />
-        Middo
+        {APP_NAME}
       </div>
       <div className="scroll">
         {saved.length > 0 && <h2>Projects</h2>}
@@ -143,6 +143,7 @@ export function App() {
   const [client] = useState(() => new QueryClient());
   return (
     <QueryClientProvider client={client}>
+      <title>{APP_NAME}</title>
       <Shell />
     </QueryClientProvider>
   );

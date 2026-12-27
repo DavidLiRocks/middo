@@ -13,6 +13,13 @@ vi.stubGlobal(
 );
 Element.prototype.hasPointerCapture = () => false;
 Element.prototype.scrollIntoView = () => {};
+HTMLDialogElement.prototype.showModal = function () {
+  this.open = true;
+};
+HTMLDialogElement.prototype.close = function () {
+  this.open = false;
+  this.dispatchEvent(new Event("close"));
+};
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
@@ -32,6 +39,16 @@ it("renders GFM and navigates issues and projects", async () => {
     /Group alerts/,
   );
   expect(screen.getByText("No issues")).toBeTruthy();
+});
+it("uses the same product name in the browser title, sidebar and GitHub dialog", async () => {
+  const user = userEvent.setup();
+  render(<App />);
+  expect(document.title).toBe("Middo");
+  expect(screen.getByText(document.title)).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: "GitHub" }));
+  expect(screen.getByRole("dialog").textContent).toContain(
+    `Open ${document.title} on desktop`,
+  );
 });
 it("searches collapsed groups without changing saved expansion", async () => {
   const user = userEvent.setup();
@@ -134,13 +151,6 @@ it("adds a discovered repository, keeps cached issues through a failed refresh a
         }),
     )
     .mockResolvedValue("synced");
-  HTMLDialogElement.prototype.showModal = function () {
-    this.open = true;
-  };
-  HTMLDialogElement.prototype.close = function () {
-    this.open = false;
-    this.dispatchEvent(new Event("close"));
-  };
   render(<App />);
   await user.click(await screen.findByText("GitHub"));
   await user.click(await screen.findByText("Add project"));
@@ -245,13 +255,6 @@ it("keeps the reader selected through organization and confirms removal before s
       if (action.kind === "rename") first.alias = action.alias;
       if (action.kind === "remove") rows = rows.filter((p) => p.id !== id);
     });
-  HTMLDialogElement.prototype.showModal = function () {
-    this.open = true;
-  };
-  HTMLDialogElement.prototype.close = function () {
-    this.open = false;
-    this.dispatchEvent(new Event("close"));
-  };
   render(<App />);
   await user.click(await screen.findByLabelText("Settings for team/one"));
   await user.type(screen.getByLabelText("Display name"), "Main");
@@ -307,9 +310,6 @@ it("links only a chosen matching remote, opens it by project ID and unlinks loca
   const change = vi.spyOn(workspace, "change").mockImplementation(async () => {
     directory = null;
   });
-  HTMLDialogElement.prototype.showModal = function () {
-    this.open = true;
-  };
   render(<App />);
   await user.click(await screen.findByLabelText("Settings for team/tool"));
   await user.click(screen.getByText("Choose folder…"));
@@ -389,9 +389,6 @@ it("pauses refresh after disconnect and refreshes the cached workspace on reconn
     milestones: [],
   });
   const sync = vi.spyOn(workspace, "sync").mockResolvedValue("synced");
-  HTMLDialogElement.prototype.showModal = function () {
-    this.open = true;
-  };
   render(<App />);
   await screen.findByText(/Updated /);
   await user.click(screen.getByText("GitHub"));

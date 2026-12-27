@@ -4,7 +4,8 @@ import userEvent from "@testing-library/user-event";
 import { GithubConnection } from "../src/components/GithubConnection";
 import { github } from "../src/lib/native";
 
-vi.mock("../src/lib/native", () => ({
+vi.mock(import("../src/lib/native"), async (importOriginal) => ({
+  ...(await importOriginal()),
   github: {
     available: () => true,
     discover: vi.fn(),
