@@ -1,3 +1,5 @@
+<!-- Please write the pull request title and description in English. -->
+
 ## Change
 
 <!-- What problem does this solve? Link the issue if there is one. -->

@@ -2,6 +2,13 @@
 
 Middo is a quiet, keyboard-friendly desktop reader for people steering Git-hosted projects. Each project maps to one repository. Read the [product brief](docs/product.md) and [principles](docs/principles.md) before changing scope. Check the [roadmap](docs/roadmap.md) for the boundary between shipped behavior and plans.
 
+## Language
+
+- Write commit subjects and bodies, pull request and issue titles and descriptions, release notes, code comments and documentation in English.
+- Keep commit subjects concise and use the imperative mood.
+- Preserve original wording in quotations, error messages and test fixtures when accuracy matters.
+- Use the user's preferred language in conversation.
+
 ## Implementation
 
 - Follow the [architecture](docs/architecture.md) and [domain contract](docs/domain.md). Use pnpm, strict TypeScript and one Rust crate. Add modules only when they do real work.

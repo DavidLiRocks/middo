@@ -3,6 +3,8 @@ name: Feature request
 about: Propose a change to a reading or review workflow
 ---
 
+<!-- Please write the issue title and description in English. -->
+
 ## What are you trying to do?
 
 Describe a specific task and where the current workflow gets in the way.

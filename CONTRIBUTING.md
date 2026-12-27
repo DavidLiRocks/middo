@@ -4,6 +4,12 @@ For a first change, try the [sample workspace](README.md#try-the-reader-without-
 
 Search [existing issues](https://github.com/weakow/middo/issues) before filing a report. For a new workflow, describe the decision a reader needs to make and check the [product brief](docs/product.md), [principles](docs/principles.md) and [roadmap](docs/roadmap.md) before starting a large change. Use the [private reporting instructions](SECURITY.md) for vulnerabilities.
 
+## Language
+
+Write issue and pull request titles and descriptions in English. Use English for commit subjects and bodies, release notes, code comments and documentation. Keep commit subjects short and imperative, for example `Fix keyboard focus after switching projects`.
+
+Keep quotations, error messages and test fixtures in their original language when the exact wording matters.
+
 ## Desktop setup
 
 Use Node.js 26, the pnpm version pinned in [package.json](package.json), stable Rust with Cargo, rustfmt and Clippy, and the [Tauri 2 prerequisites](https://v2.tauri.app/start/prerequisites/) for your OS.
