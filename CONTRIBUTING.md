@@ -1,0 +1,65 @@
+# Contributing to Middo
+
+For a first change, try the [sample workspace](README.md#try-the-reader-without-a-github-account). A reproducible bug report, a keyboard interaction test or a correction to a setup step is useful on its own.
+
+Search [existing issues](https://github.com/weakow/middo/issues) before filing a report. For a new workflow, describe the decision a reader needs to make and check the [product brief](docs/product.md), [principles](docs/principles.md) and [roadmap](docs/roadmap.md) before starting a large change. Use the [private reporting instructions](SECURITY.md) for vulnerabilities.
+
+## Desktop setup
+
+Use Node.js 26, the pnpm version pinned in [package.json](package.json), stable Rust with Cargo, rustfmt and Clippy, and the [Tauri 2 prerequisites](https://v2.tauri.app/start/prerequisites/) for your OS.
+
+- **macOS** — Install the Xcode Command Line Tools.
+- **Windows** — Install MSVC build tools and WebView2.
+- **Linux** — Install WebKitGTK 4.1 and your distribution's Tauri development packages, D-Bus and OpenSSL development headers, and pkg-config. Credential storage requires an unlocked Secret Service provider.
+
+From the repository root, run `pnpm install --frozen-lockfile` and then `pnpm tauri dev`. Tauri starts Vite on port 1420. Stop any standalone preview first. The desktop sidebar should show a version and platform. “Browser preview” means you're running the web UI without native commands.
+
+## Where to make changes
+
+| Change                         | Implementation                                                                          | Test coverage                                                                           |
+| ------------------------------ | --------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| Navigation, focus or reading   | `src/app`, `src/components`                                                             | `tests/workspace.test.tsx`, `tests/reading.test.tsx`                                    |
+| GitHub connection or discovery | `src/lib/native.ts`, `src-tauri/src/connection.rs`, `src-tauri/src/providers/github.rs` | `tests/github.test.tsx` and Rust tests with scrubbed JSON in `src-tauri/tests/fixtures` |
+| Projects, sync or read rules   | `src/lib/projects.ts`, `src-tauri/src`, `src-tauri/migrations`                          | Rust tests alongside each module and interaction tests for visible behavior             |
+
+Read the [architecture](docs/architecture.md) and [domain contract](docs/domain.md) before changing command payloads, storage or revision rules. Keep sample data in `src/fixtures`. Use synthetic data in tests so they run without an account.
+
+## Checks
+
+[GitHub Actions](.github/workflows/ci.yml) runs the frontend and Rust checks below in parallel on Ubuntu 24.04 for every push and pull request. The jobs use locked dependencies and need no GitHub account credentials. Native smoke tests and the optional keyring test remain manual.
+
+Run the checks that cover your change. For Markdown, run `pnpm format:check` and follow changed links. Use `pnpm format` to rewrite formatting across the project, or `pnpm exec prettier --write README.md` for a single file.
+
+For the frontend, run from the repository root.
+
+```sh
+pnpm format:check
+pnpm lint
+pnpm typecheck
+pnpm test
+pnpm build
+```
+
+For Rust, run the following from the repository root.
+
+```sh
+cd src-tauri
+cargo fmt --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
+cd ..
+```
+
+For credential changes, the optional `cargo test --locked native_round_trip -- --ignored` in `src-tauri` creates and removes a disposable OS keyring entry. It requires an unlocked keyring.
+
+For native changes, launch the desktop app, check the version and platform, navigate sample issues by keyboard and exercise the changed path. Use a test repository for live checks. See the [macOS validation notes](docs/phase-1-validation.md) for scenarios and remaining gaps.
+
+For a macOS development bundle, run `pnpm tauri build --debug --bundles app` from the root. Look in `src-tauri/target/debug/bundle/macos`. Use `pnpm tauri build` for host release packaging. Signing and distribution remain separate.
+
+## Pull requests
+
+1. Work on a focused branch. Include a regression test for a fix when possible. Keep dependency changes and their lockfiles together.
+2. Update the relevant guide or contract when behavior changes. Distinguish tested behavior from plans in the roadmap.
+3. Explain what changed for readers, how you verified it, and any untested platforms or paths. Use sample data for screenshots. Remove credentials, private repository details and local paths from examples and logs.
+
+Contributions are accepted under the project's [MIT license](LICENSE).

@@ -1,8 +1,20 @@
 # Working on Middo
 
-Build a quiet, keyboard-friendly desktop reader for humans steering Git-hosted projects. Read [product](docs/product.md) and [principles](docs/principles.md) before changing scope.
+Middo is a quiet, keyboard-friendly desktop reader for people steering Git-hosted projects. Each project maps to one repository. Read the [product brief](docs/product.md) and [principles](docs/principles.md) before changing scope. Check the [roadmap](docs/roadmap.md) for the boundary between shipped behavior and plans.
 
-- Use pnpm, strict TypeScript and one Rust crate. Keep fixtures isolated. Add modules only when they do real work.
-- Follow [architecture](docs/architecture.md) and [domain](docs/domain.md). Keep credentials, provider access, persistence and domain rules in Rust. Never log secrets or trust remote Markdown.
-- Add interaction tests for changed UI and Rust tests for rules. Exercise adapters with scrubbed provider fixtures. Run the relevant README checks and smoke-test native changes.
-- Update docs and [roadmap](docs/roadmap.md) when contracts, behavior or scope change. Distinguish verified behavior from plans. Keep both lockfiles current.
+## Implementation
+
+- Follow the [architecture](docs/architecture.md) and [domain contract](docs/domain.md). Use pnpm, strict TypeScript and one Rust crate. Add modules only when they do real work.
+- Keep navigation and presentation in React. Preserve keyboard focus, selection and independent scrolling. Keep sample projects in `src/fixtures` and browser preview usable without native IPC.
+- Keep credentials, provider access, persistence of project data and domain rules in Rust. Keep typed calls in `src/lib` aligned with Rust commands and serialized errors. Personal appearance and layout preferences may stay in webview storage.
+- Treat remote Markdown and URLs as untrusted. Preserve sanitization and the webview permission boundary. Never log tokens, raw provider responses or credential-bearing URLs.
+- Preserve the last complete snapshot on sync failure. Bind read actions to the displayed revision. Keep local reading history independent of cache replacement and provider state.
+
+## Verification and handoff
+
+Use the [contributor checks](CONTRIBUTING.md#checks) for the affected layers. Run both suites for IPC changes.
+
+- Cover changed UI with interaction tests in `tests`. Exercise keyboard and focus paths where relevant.
+- Test rules in Rust. Exercise adapters with scrubbed fixtures in `src-tauri/tests/fixtures`. Keep default tests independent of live accounts and the OS keyring.
+- Smoke-test native changes in the desktop app. Report the platform, checks run and any remaining gaps. Browser preview cannot verify native behavior.
+- Keep `pnpm-lock.yaml` and `src-tauri/Cargo.lock` current with their manifests. Update user docs, contracts and the roadmap when behavior, contracts or scope change. Separate verified results from plans.

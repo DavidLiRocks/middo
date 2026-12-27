@@ -1,6 +1,7 @@
 {
   "name": "middo",
   "version": "0.1.0",
+  "license": "MIT",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@12.28.0",
@@ -10,7 +11,8 @@
     "tauri": "tauri",
     "test": "vitest run",
     "lint": "eslint src tests",
-    "format": "prettier --write src tests *.ts *.js *.json docs *.md",
+    "format": "prettier --write src tests *.ts *.js *.json docs *.md .github",
+    "format:check": "prettier --check src tests *.ts *.js *.json docs *.md .github",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
