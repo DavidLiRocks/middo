@@ -1,0 +1,18 @@
+# Domain contract
+
+Rust normalizes provider issues and milestones. SQLite separates project membership, cache rows and sync metadata. Read state is local to each project and stable issue ID. Review remains planned for Phase 2.
+
+- A connection identifies provider, host, account, credential reference and capabilities. Only the device keyring holds the secret.
+- Identify repositories by provider, host and immutable remote ID across renames and transfers. A personal project points to one repository and adds order and preferences. A local alias can override the displayed name without changing repository identity. An optional directory link associates the project with a canonical path and Git remote name on this device. Removing membership preserves identity and personal reading history for re-addition.
+- Cache remote issues by stable identity. Retain display number, title, body, execution state and reason, milestone, labels, assignees, author, timestamps and URL. Exclude pull requests. Labels retain provider identity, name and color. Milestones carry identity, title, description, state, due date and completion counts. No Milestone represents a missing association.
+- Device SyncState tracks progress, freshness, baseline completion and incremental cursors. Clearing cache must preserve projects and personal ReadState and ReviewState.
+
+## Revisions
+
+Execution is open or closed. Reading compares the last read revision to current content. Review is absent, current or changed since review.
+
+Rust hashes a fixed JSON tuple with SHA-256 and prefixes the result with `read:v1:`. In order, the fields are title, body, closed flag, state reason, milestone ID, sorted label ID/name pairs and sorted lowercased assignee logins. The current GitHub adapter stores logins, so an account rename may appear as an assignment change. Label colors, timestamps, reactions and collection order have no effect. A future review fingerprint will cover only title, body, execution and reason.
+
+Only a successful complete baseline marks historical issues read. Leave them unreviewed. New issues and read-relevant changes are unread. Allow explicit read/unread and delayed read on dwell so quick traversal has no side effects. In Phase 2, explicit review will record both fingerprints from the displayed snapshot even if a newer revision arrived.
+
+The future cross-project inbox derives from post-baseline arrivals, unreviewed content changes and changed reviews. Exclude untouched history. Reading alone never clears an entry. Reviewing current content clears it without accepting code or closing the issue.

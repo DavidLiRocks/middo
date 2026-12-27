@@ -1,0 +1,21 @@
+# Phase 1 validation · macOS
+
+The isolated desktop build used the existing GitHub CLI account in memory, a separate SQLite database and read-only GitHub requests. The normal app retains PAT authentication and OS credential storage. Account names, credentials and repository payloads are excluded from these notes.
+
+## Live checks
+
+- Compared three GitHub response pages with Middo. Of 245 entries, 110 were issues (11 open, 99 closed) and 135 were pull requests. The reader showed the expected issue counts and all four milestones.
+- Checked manual full refresh and automatic incremental refresh. Verified native keyboard navigation, Markdown with CJK text, filtering, manual unread and delayed read behavior.
+- Added a second, empty repository, switched projects, saved a display name, changed order and removed the temporary project. The active reader fell back to the populated project.
+- Used the macOS picker to link a matching checkout. Checked path copying, requested Finder, Terminal and VS Code launches, and verified link persistence and unlinking. Launch checks cover command dispatch, not interaction inside external apps.
+- Disconnected, attempted refresh and restarted without credentials. Verified the cached issues, unread marker, local name and directory link survived. Marking read worked offline.
+- Verified macOS Keychain create, retrieve and delete independently using a disposable test entry.
+
+## Regression checks
+
+1. Search for `#3` in a repository with other issues mentioning that number. Previously the reader opened issue 16 among 12 results. After the fix only issue 3 appears. Searching a phrase that includes a reference still finds mentions.
+2. Disconnect while a populated project is open. The workspace must indicate disconnection immediately, keep its cache readable and stop scheduling refreshes. Reconnect to resume refreshes. Automated interaction tests cover both transitions. The disconnected state was also checked on native restart.
+
+## Remaining checks
+
+Use a dedicated fine-grained PAT in the regular app to verify token entry, permission boundaries, replacement and credential restoration across restart. The live account used an existing CLI session with broader scopes. Test network loss and remote revisions on a controlled repository. Failed transactions, changed revisions and stale read actions were tested with fixtures without editing GitHub. Repeat native checks on Windows and Linux.

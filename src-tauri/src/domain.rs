@@ -1,0 +1,119 @@
+use serde::{Deserialize, Serialize};
+
+#[derive(Serialize, Deserialize)]
+pub struct Issue {
+    pub id: i64,
+    pub number: i64,
+    pub title: String,
+    pub body: String,
+    pub author: String,
+    pub closed: bool,
+    pub reason: Option<String>,
+    pub milestone_id: Option<i64>,
+    pub labels: Vec<Label>,
+    pub assignees: Vec<String>,
+    pub created: String,
+    pub updated: String,
+    pub url: String,
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct Label {
+    pub id: i64,
+    pub name: String,
+    pub color: String,
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct Milestone {
+    pub id: i64,
+    pub name: String,
+    pub closed: bool,
+    pub description: Option<String>,
+    pub due: Option<String>,
+    pub open_issues: u64,
+    pub closed_issues: u64,
+}
+
+#[derive(Serialize)]
+pub struct Snapshot {
+    pub issues: Vec<Issue>,
+    pub milestones: Vec<Milestone>,
+}
+
+impl Issue {
+    pub fn read_revision(&self) -> String {
+        use sha2::{Digest, Sha256};
+        let mut labels: Vec<_> = self.labels.iter().map(|l| (l.id, &l.name)).collect();
+        labels.sort_unstable();
+        let mut assignees: Vec<_> = self
+            .assignees
+            .iter()
+            .map(|s| s.to_ascii_lowercase())
+            .collect();
+        assignees.sort_unstable();
+        // A fixed tuple keeps field order independent of provider JSON and struct layout.
+        let bytes = serde_json::to_vec(&(
+            &self.title,
+            &self.body,
+            self.closed,
+            &self.reason,
+            self.milestone_id,
+            labels,
+            assignees,
+        ))
+        .expect("read revision contains only JSON primitives");
+        format!("read:v1:{:x}", Sha256::digest(bytes))
+    }
+}
+
+#[derive(Serialize)]
+pub struct CachedIssue {
+    #[serde(flatten)]
+    pub issue: Issue,
+    pub revision: String,
+    pub unread: bool,
+}
+
+#[derive(Serialize)]
+pub struct CachedProject {
+    pub issues: Vec<CachedIssue>,
+    pub milestones: Vec<Milestone>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn read_fingerprint_covers_only_content_and_membership() {
+        let mut i:Issue=serde_json::from_str(r#"{"id":1,"number":5,"title":"Title","body":"Body","author":"a","closed":false,"reason":null,"milestone_id":2,"labels":[{"id":1,"name":"bug","color":"abc"},{"id":2,"name":"ui","color":"def"}],"assignees":["Eli","Maya"],"created":"yesterday","updated":"today","url":"example"}"#).unwrap();
+        let expected = i.read_revision();
+        assert!(expected.starts_with("read:v1:"));
+        i.updated = "later".into();
+        i.labels.reverse();
+        i.labels[0].color = "000".into();
+        i.assignees.reverse();
+        i.assignees[0] = "maya".into();
+        assert_eq!(expected, i.read_revision());
+        let source = serde_json::to_value(&i).unwrap();
+        for (field, value) in [
+            ("title", serde_json::json!("Edited")),
+            ("body", serde_json::json!("Notes")),
+            ("closed", serde_json::json!(true)),
+            ("reason", serde_json::json!("completed")),
+            ("milestone_id", serde_json::json!(null)),
+            ("labels", serde_json::json!([])),
+            ("assignees", serde_json::json!(["Eli"])),
+        ] {
+            let mut changed = source.clone();
+            changed[field] = value;
+            assert_ne!(
+                expected,
+                serde_json::from_value::<Issue>(changed)
+                    .unwrap()
+                    .read_revision(),
+                "{field}"
+            );
+        }
+    }
+}

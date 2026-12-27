@@ -1,0 +1,7 @@
+# Product
+
+Middo helps maintainers, reviewers and project leads understand work submitted by humans and agents. A project opens one hosted repository. Switch projects, scan issues by milestone, search and read the original Markdown in a dedicated pane.
+
+The first release targets GitHub on desktop, with macOS as the primary design environment and Windows and Linux as supported design targets. Later, a reviewer can explicitly mark a revision reviewed or make a focused edit without leaving the reading context.
+
+Git hosting retains ownership of shared work. Exclude Git writes, code editing, autonomous execution, chat, independent workflow statuses and general-purpose task management. Local checkouts remain optional.

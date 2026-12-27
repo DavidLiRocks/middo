@@ -1,0 +1,77 @@
+import { invoke } from "@tauri-apps/api/core";
+export type Issue = {
+  id?: number;
+  number: number;
+  title: string;
+  body: string;
+  author: string;
+  labels: { name: string; color?: string }[];
+  updated: string;
+  closed: boolean;
+  unread?: boolean;
+  revision?: string;
+  milestone?: string;
+  milestone_id?: number | null;
+};
+export type Project = {
+  name: string;
+  repo: string;
+  milestones: { id?: number; name: string; closed?: boolean }[];
+  issues: Issue[];
+};
+export type Saved = {
+  id: number;
+  remote_id: number;
+  alias?: string | null;
+  directory?: string | null;
+  remote?: string | null;
+  name: string;
+  unread: number;
+  refreshed: number | null;
+};
+type Snapshot = {
+  milestones: { id: number; name: string; closed: boolean }[];
+  issues: (Issue & {
+    id: number;
+    revision: string;
+    unread: boolean;
+    milestone_id: number | null;
+  })[];
+};
+export type Folder = {
+  path: string;
+  remotes: { name: string; matches: boolean }[];
+};
+export type ProjectChange =
+  | { kind: "up" | "down" | "remove" | "unlink" }
+  | { kind: "rename"; alias: string };
+export const workspace = {
+  change: (id: number, action: ProjectChange) =>
+    invoke<void>("change_project", { id, action }),
+  choose: (id: number) => invoke<Folder | null>("choose_directory", { id }),
+  link: (id: number, remote: string) =>
+    invoke<void>("link_directory", { id, remote }),
+  open: (id: number, action: "reveal" | "terminal" | "editor") =>
+    invoke<void>("open_directory", { id, action }),
+  setRead: (action: {
+    project: number;
+    issue: number;
+    revision: string;
+    read: boolean;
+  }) => invoke<void>("set_issue_read", action),
+  list: () => invoke<Saved[]>("list_projects"),
+  add: (remote: number) => invoke<number>("add_project", { remote }),
+  sync: (id: number, manual: boolean) =>
+    invoke<"synced" | "disconnected">("sync_project", { id, manual }),
+  cached: async (id: number) => {
+    const data = await invoke<Snapshot>("cached_project", { id });
+    const names = new Map(data.milestones.map((m) => [m.id, m.name]));
+    return {
+      ...data,
+      issues: data.issues.map((i) => ({
+        ...i,
+        milestone: i.milestone_id ? names.get(i.milestone_id) : undefined,
+      })),
+    };
+  },
+};
