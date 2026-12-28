@@ -41,11 +41,14 @@ it("renders GFM and navigates issues and projects", async () => {
   );
   expect(screen.getByText("No issues")).toBeTruthy();
 });
-it("uses the same product name in the browser title, sidebar and GitHub dialog", async () => {
+it("keeps branding out of the sidebar but retains the title and dialog name", async () => {
   const user = userEvent.setup();
   render(<App />);
   expect(document.title).toBe("Middo");
-  expect(screen.getByText(document.title)).toBeTruthy();
+  const sidebar = screen.getByRole("complementary");
+  expect(sidebar.textContent).not.toContain(document.title);
+  expect(sidebar.querySelector("img")).toBeNull();
+  expect(within(sidebar).getByText("Sample projects")).toBeTruthy();
   await user.click(screen.getByRole("button", { name: "GitHub" }));
   expect(screen.getByRole("dialog").textContent).toContain(
     `Open ${document.title} on desktop`,
@@ -76,10 +79,17 @@ it("filters by state and changes appearance", async () => {
   expect(
     within(document.querySelector("section")!).queryByLabelText("Open"),
   ).toBeNull();
-  screen.getByLabelText("Appearance").focus();
-  await user.keyboard("{Enter}");
-  await user.click(await screen.findByRole("menuitemradio", { name: "Dark" }));
-  expect(document.documentElement.dataset.theme).toBe("Dark");
+  const appearance = screen.getByLabelText("Appearance");
+  const selected = screen.getByRole("heading", { level: 1 });
+  appearance.focus();
+  for (const name of ["Dark", "Light", "System"]) {
+    await user.keyboard("{Enter}");
+    const choice = await screen.findByRole("menuitemradio", { name });
+    await user.click(choice);
+    expect(document.documentElement.dataset.theme).toBe(name);
+    expect(screen.getByRole("heading", { level: 1 })).toBe(selected);
+    await waitFor(() => expect(document.activeElement).toBe(appearance));
+  }
 });
 
 import { Reader } from "../src/components/Reader";

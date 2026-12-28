@@ -100,7 +100,7 @@ export function Reader({
             <Milestone />
             {i.milestone ?? "No Milestone"}
             {i.labels.map((l) => (
-              <span key={l.name} className={"tag " + (i.id ? "" : l.name)}>
+              <span key={l.name} className="tag">
                 {l.name}
               </span>
             ))}

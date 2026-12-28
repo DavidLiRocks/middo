@@ -10,6 +10,18 @@ Write issue and pull request titles and descriptions in English. Use English for
 
 Keep quotations, error messages and test fixtures in their original language when the exact wording matters.
 
+## Branch names
+
+Use `<type>/<short-description>` with a short English description, for example `feat/graphite-theme`, `bug/search-focus`, `docs/setup` or `refactor/reader`. Choose the prefix by purpose, not by author or tool. Use `feat`, `bug`, `fix`, `docs`, `refactor`, `test`, `chore`, `ci`, `build`, `perf`, `style` or `revert`.
+
+CI checks branch pushes and pull request source branches. To catch mistakes before pushing, install the [pre-push hook](.githooks/pre-push) in a clone with the default hooks directory and no existing pre-push hook:
+
+```sh
+install -m 755 .githooks/pre-push "$(git rev-parse --git-path hooks/pre-push)"
+```
+
+The hook checks destination branch names. It skips `main`, tags and deletions.
+
 ## Desktop setup
 
 Use Node.js 26, the pnpm version pinned in [package.json](package.json), stable Rust with Cargo, rustfmt and Clippy, and the [Tauri 2 prerequisites](https://v2.tauri.app/start/prerequisites/) for your OS.

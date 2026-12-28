@@ -9,6 +9,10 @@ Middo is a quiet, keyboard-friendly desktop reader for people steering Git-hoste
 - Preserve original wording in quotations, error messages and test fixtures when accuracy matters.
 - Use the user's preferred language in conversation.
 
+## Branches
+
+Name work branches by purpose, not by author or tool. Use `<type>/<short-description>`, for example `feat/graphite-theme`, `bug/search-focus`, `docs/setup` or `refactor/reader`. Never use `codex/`. Follow the [branch naming rules](CONTRIBUTING.md#branch-names) and check the branch name before pushing.
+
 ## Implementation
 
 - Follow the [architecture](docs/architecture.md) and [domain contract](docs/domain.md). Use pnpm, strict TypeScript and one Rust crate. Add modules only when they do real work.
