@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { GithubConnection } from "../src/components/GithubConnection";
+import { ProviderConnection } from "../src/components/ProviderConnection";
 import { github } from "../src/lib/native";
 
 vi.mock(import("../src/lib/native"), async (importOriginal) => ({
@@ -9,6 +9,7 @@ vi.mock(import("../src/lib/native"), async (importOriginal) => ({
   github: {
     available: () => true,
     discover: vi.fn(),
+    retryCredentials: vi.fn(),
     connect: vi.fn(),
     disconnect: vi.fn(),
   },
@@ -34,7 +35,14 @@ const result = {
 };
 async function open() {
   const user = userEvent.setup();
-  render(<GithubConnection />);
+  render(
+    <ProviderConnection
+      provider="GitHub"
+      projects={[]}
+      add={vi.fn()}
+      connectionChanged={vi.fn()}
+    />,
+  );
   await user.click(screen.getByText("GitHub"));
   return user;
 }
@@ -76,4 +84,5 @@ it("allows recovery when a stored credential fails", async () => {
   const user = await open();
   await user.click(await screen.findByText("Retry"));
   expect(await screen.findByText("@sample-dev")).toBeTruthy();
+  expect(github.retryCredentials).not.toHaveBeenCalled();
 });

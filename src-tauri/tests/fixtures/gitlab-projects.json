@@ -1,0 +1,19 @@
+[
+  {
+    "id": 817,
+    "path_with_namespace": "studio/mobile/compass",
+    "name_with_namespace": "Studio / Mobile / Trail Maps",
+    "visibility": "private",
+    "archived": false,
+    "description": "Device maps",
+    "permissions": { "project_access": { "access_level": 30 } }
+  },
+  {
+    "id": 818,
+    "path_with_namespace": "atlas/docs",
+    "name_with_namespace": "Atlas / Documentation",
+    "visibility": "public",
+    "archived": true,
+    "description": null
+  }
+]

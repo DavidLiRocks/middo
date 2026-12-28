@@ -6,4 +6,4 @@ Use [GitHub private vulnerability reporting](https://github.com/weakow/middo/sec
 
 In private, include the Middo version or commit, OS, steps using synthetic data, expected behavior and potential impact. Remove secrets, account details, private repository content and local paths. Never attach a real workspace database.
 
-If a GitHub token was exposed, revoke it in [GitHub settings](https://github.com/settings/personal-access-tokens). Disconnecting Middo only removes the local credential. The plaintext issue cache remains on the device.
+If a token was exposed, revoke it in [GitHub settings](https://github.com/settings/personal-access-tokens) or [GitLab personal access token settings](https://docs.gitlab.com/user/profile/personal_access_tokens/). Disconnecting Middo only removes the selected provider’s local credential. The plaintext issue cache remains on the device.

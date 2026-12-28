@@ -1,0 +1,32 @@
+[
+  {
+    "project_id": 817,
+    "id": 910,
+    "iid": 7,
+    "title": "Add trail markers",
+    "description": "Use **blue** signs.",
+    "state": "opened",
+    "author": { "id": 15, "username": "sam" },
+    "assignees": [{ "id": 21, "username": "max" }],
+    "labels": ["maps"],
+    "milestone": { "id": 42 },
+    "created_at": "2026-01-04T15:31:46Z",
+    "updated_at": "2026-01-05T15:31:46Z",
+    "web_url": "https://work.test/code/team/maps/-/issues/7"
+  },
+  {
+    "project_id": 817,
+    "id": 911,
+    "iid": 8,
+    "title": "Check the map",
+    "description": null,
+    "state": "closed",
+    "author": null,
+    "assignees": [],
+    "labels": [],
+    "milestone": null,
+    "created_at": "2026-01-05T15:31:46Z",
+    "updated_at": "2026-01-06T15:31:46Z",
+    "web_url": "https://work.test/code/team/maps/-/issues/8"
+  }
+]

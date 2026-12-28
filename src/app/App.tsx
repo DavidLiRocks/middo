@@ -1,5 +1,5 @@
 import { ProjectSettings } from "../components/ProjectSettings";
-import { GithubConnection } from "../components/GithubConnection";
+import { ProviderConnection } from "../components/ProviderConnection";
 import { useEffect, useState, useRef } from "react";
 import {
   Group,
@@ -25,7 +25,12 @@ import {
   Milestone,
 } from "lucide-react";
 import { projects } from "../fixtures/projects";
-import type { Project, Issue } from "../lib/projects";
+import {
+  providerOf,
+  type Project,
+  type Issue,
+  type Saved,
+} from "../lib/projects";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useReading } from "./useReading";
 import { useProjects } from "./useProjects";
@@ -35,10 +40,39 @@ import { APP_NAME, environment } from "../lib/native";
 import { usePreferences } from "./preferences";
 
 type Model = ReturnType<typeof useProjects>;
+function sidebarNames(saved: Saved[]) {
+  function duplicates(values: string[]) {
+    const seen = new Set<string>();
+    const repeated = new Set<string>();
+    for (const value of values) {
+      if (seen.has(value)) repeated.add(value);
+      seen.add(value);
+    }
+    return repeated;
+  }
+  const short = saved.map((p) => p.alias ?? p.name.split("/").at(-1)!);
+  const repeated = duplicates(short);
+  const qualified = saved.map((p, i) =>
+    repeated.has(short[i]) ? p.name : short[i],
+  );
+  const samePath = duplicates(qualified);
+  return saved.map((p, i) =>
+    samePath.has(qualified[i])
+      ? `${p.host.replace("https://", "")} / ${qualified[i]}`
+      : qualified[i],
+  );
+}
 function Sidebar({ model }: { model: Model }) {
   const { project: current, select, saved, active, add } = model;
   const { theme, appearance } = usePreferences();
   const [settings, manage] = useState<number>();
+  const [samples, expand] = useState(false);
+  const names = sidebarNames(saved);
+  const controls = {
+    add,
+    projects: saved,
+    connectionChanged: model.connectionChanged,
+  };
   const index = saved.findIndex((p) => p.id === settings);
   useEffect(() => {
     if (index < 0) manage(undefined);
@@ -57,16 +91,16 @@ function Sidebar({ model }: { model: Model }) {
       </div>
       <div className="scroll">
         {saved.length > 0 && <h2>Projects</h2>}
-        {saved.map((p) => (
+        {saved.map((p, i) => (
           <div className="projectRow" key={p.id}>
             <button
               className="min-w-0 flex-1"
-              title={p.name}
+              title={p.host === "github.com" ? p.name : `${p.host}/${p.name}`}
               aria-pressed={p.id === active?.id}
               onClick={() => select(p.id)}
             >
               {p.directory ? <FolderGit2 /> : <BookOpen />}
-              <span className="truncate">{p.alias ?? p.name}</span>
+              <span className="truncate">{names[i]}</span>
               {p.unread > 0 && <small title="Unread issues">{p.unread}</small>}
             </button>
             <button
@@ -90,30 +124,41 @@ function Sidebar({ model }: { model: Model }) {
             close={() => manage(undefined)}
           />
         )}
-        <h2>Sample projects</h2>
-        {projects.map((p, index) => {
-          const Icon = [Layers, Radio, Shapes][index];
-          const count = p.issues.filter((i) => i.unread).length;
-          return (
-            <button
-              className="w-full"
-              key={p.repo}
-              aria-pressed={p === current}
-              onClick={() => select(p.repo)}
-            >
-              <Icon className={"project" + index} />
-              {p.name}
-              {count > 0 && <small title="Unread issues">{count}</small>}
+        <ProviderConnection
+          {...controls}
+          preferred={active && providerOf(active.host)}
+        />
+        {saved.length ? (
+          <h2>
+            <button aria-expanded={samples} onClick={() => expand(!samples)}>
+              <ChevronRight className={samples ? "rotate-90" : ""} />
+              Sample projects
             </button>
-          );
-        })}
+          </h2>
+        ) : (
+          <h2>Sample projects</h2>
+        )}
+        {(!saved.length || samples) &&
+          projects.map((p, index) => {
+            const Icon = [Layers, Radio, Shapes][index];
+            const count = p.issues.filter((i) => i.unread).length;
+            return (
+              <button
+                className="w-full"
+                key={p.repo}
+                aria-pressed={p === current}
+                onClick={() => select(p.repo)}
+              >
+                <Icon className={"project" + index} />
+                {p.name}
+                {count > 0 && <small title="Unread issues">{count}</small>}
+              </button>
+            );
+          })}
       </div>
       <div className="mt-auto" />
-      <GithubConnection
-        connectionChanged={model.connectionChanged}
-        add={add}
-        savedIds={saved.map((p) => p.remote_id)}
-      />
+      <ProviderConnection provider="GitHub" {...controls} />
+      <ProviderConnection provider="GitLab" {...controls} />
       <Choice
         label="Appearance"
         value={theme}
@@ -345,16 +390,26 @@ function Workspace({
               <span role="status">{model.status}</span>
               <button
                 className="ml-auto"
-                aria-label="Refresh project"
-                title={
-                  model.disconnected
-                    ? "Connect GitHub in the sidebar to refresh"
+                aria-label={
+                  model.needsCredentials
+                    ? "Retry credential access"
                     : "Refresh project"
+                }
+                title={
+                  model.needsCredentials
+                    ? "Retry credential access"
+                    : model.disconnected
+                      ? `Connect ${providerOf(model.active.host)} in the sidebar to refresh`
+                      : "Refresh project"
                 }
                 disabled={model.busy || model.disconnected}
                 onClick={model.refresh}
               >
-                <RefreshCw className={model.busy ? "animate-spin" : ""} />
+                {model.needsCredentials ? (
+                  "Retry"
+                ) : (
+                  <RefreshCw className={model.busy ? "animate-spin" : ""} />
+                )}
               </button>
             </div>
           )}

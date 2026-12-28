@@ -488,7 +488,7 @@ pre code {
   color: var(--ink);
   font-weight: 550;
 }
-.connection input {
+.connection input:not([type="checkbox"]) {
   width: 100%;
   display: block;
   margin-top: 7px;
@@ -550,8 +550,100 @@ pre code {
 .connection button:disabled {
   opacity: 0.6;
 }
-.connection li button {
+.connection.picking[open] {
+  display: flex;
+  flex-direction: column;
+  width: min(560px, 92vw);
+  max-height: 92vh;
+  padding: 16px 20px;
+}
+.projectPicker {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.projectPicker > :not(ul) {
+  flex: none;
+}
+.pickerTabs,
+.pickerAccount,
+.projectPicker li label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pickerAccount,
+.pickerTabs {
+  color: var(--sub);
+  font-size: 12px;
+  margin-top: 10px;
+}
+.pickerAccount strong {
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pickerAccount::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  background: var(--green);
+  border-radius: 50%;
+  flex: none;
+}
+.pickerTabs button[aria-pressed="true"] {
   color: var(--accent);
+  background: var(--selected);
+  font-weight: 550;
+}
+.projectPicker ul {
+  height: 36vh;
+  min-height: 75px;
+  margin: 8px 0 12px;
+  border-block: 1px solid var(--line);
+  overscroll-behavior: contain;
+}
+.projectPicker li {
+  padding: 0;
+  border: none;
+}
+.projectPicker li.muted {
+  padding: 14px 8px;
+}
+.projectPicker li label {
+  width: 100%;
+  padding: 9px;
+  border-radius: 5px;
+  gap: 12px;
+}
+.projectPicker li label:hover {
+  background: var(--hover);
+}
+.projectPicker li label:has(input:enabled:checked) {
+  background: var(--selected);
+}
+.projectPicker li input {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--accent);
+}
+.projectPicker li svg,
+.projectPicker li small {
+  color: var(--sub);
+  font-weight: 400;
+}
+.projectPicker [role="alert"] {
+  max-height: 55px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  margin: 0 0 6px;
+}
+.connection .manageConnection {
+  margin-top: 10px;
+  border-top: 1px solid var(--line);
+  padding-top: 6px;
+  color: var(--sub);
+  font-size: 12px;
 }
 .document,
 .issue {

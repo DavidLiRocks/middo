@@ -5,18 +5,47 @@
 1. Create a [fine-grained PAT](https://github.com/settings/personal-access-tokens/new) with an expiration date. Select a resource owner and the repositories to browse. Grant **Issues — Read-only** and **Metadata — Read-only**. A metadata-only token supports discovery but may fail to sync. No write permissions are needed.
 2. Open GitHub in the desktop sidebar and paste the PAT into the password field. Connect verifies the account and loads accessible repository metadata before saving the credential.
 3. Search by owner or name. If a repository is missing, check the selected owner, repository access and any organization approval requirements. Reopen GitHub or choose Refresh to fetch again.
-4. Choose **Add project**. The project appears in the sidebar immediately after repository validation. Its first sync fetches open and closed issues and milestones. GitHub pull requests are excluded.
+4. Check the repositories you want, then confirm the selection as described below.
 5. Use the refresh icon above search for a full refresh. Middo also checks for updates automatically while running. A failed refresh leaves the last complete snapshot available.
 
-One GitHub.com account is supported. Replace token changes the saved credential after validation. Disconnect removes it locally. Revoke it separately in GitHub settings if needed. Disconnecting or changing accounts leaves cached projects readable on this device. Disconnect pauses scheduled refreshes until you reconnect. The SQLite file contains private repository content in plaintext, so use a trusted OS account. It lives in the application data directory (on macOS, `~/Library/Application Support/app.middo.desktop/middo.sqlite3`). Credentials stay in the OS keyring.
+One GitHub.com account is supported. Replace token changes the saved credential after validation. Disconnect removes it locally. Revoke it separately in GitHub settings if needed. Disconnecting or changing accounts leaves cached projects readable on this device. Disconnect pauses scheduled refreshes until you reconnect. The SQLite file contains private repository content in plaintext, so use a trusted OS account. It lives in the application data directory (on macOS, `~/Library/Application Support/app.middo.desktop/middo.sqlite3`).
+
+## Discover GitLab projects
+
+1. Open **GitLab** in the desktop sidebar. In **GitLab site URL**, keep `https://gitlab.com` or enter your organization’s GitLab base URL. Include any custom port and installation path, for example `https://git.example.com:8443/tools/gitlab`. Leave off project paths and `/api/v4`.
+2. On that same site, open your avatar → **Edit profile → Access → Personal access tokens**. Choose **Legacy token** if prompted. Set an expiration date and select only [`read_api`](https://docs.gitlab.com/security/tokens/access_token_scopes/). Middo needs no write access.
+3. Check the site address before pasting the personal access token and pressing **Enter**. Middo verifies the token, account and project list before saving the address and token together in the OS keyring.
+4. Check the site and username and search by display name or path, including nested namespaces such as `studio/mobile`. The list includes projects you’re a member of, not every public project on the site. Choose **Refresh** to reload it.
+
+Choose **Edit connection** to change sites or renew a token. Changing the URL clears the token field. Enter a token from the new site and choose **Save connection**. A failed validation leaves the previous site and token in place. **Disconnect** removes only the local GitLab connection. To revoke the token, use [GitLab’s token settings](https://docs.gitlab.com/user/profile/personal_access_tokens/) on the issuing site.
+
+Middo requires HTTPS with a certificate trusted by your system. It does not follow redirects. If the site is unreachable, check the final HTTPS address, your company network or VPN, and the certificate. The site must support the GitLab v4 API, including `personal_access_tokens/self`.
+
+One GitLab site and account can stay connected alongside GitHub. Changing sites pauses refresh for the previous site. Its saved projects and cached issues remain available. Reconnect to the original site to resume.
+
+## Credential prompts
+
+Middo saves tokens only in the OS credential store. The first time it needs a saved connection after launch, your system may ask for permission. Middo reuses that token in memory for all projects on the same connection until you replace it, disconnect or quit. If you edit or remove a credential outside Middo, quit and reopen the app to pick up the change.
+
+If you decline or the credential store is unavailable, Middo pauses sync for that provider. You can still read cached issues. Choose **Retry** above the issue list or in the connection dialog when you’re ready to grant access. You do not need to paste the token again.
+
+## Add projects
+
+After connecting, the project picker opens with nothing selected. You can also use **+ Add project** in the sidebar and choose **GitHub** or **GitLab**. The available list is not your workspace.
+
+1. Search by name, owner, group or project path. Check a row or press **Enter** in search to toggle the first available result. Use **↓** to enter the list, **↑** and **↓** to move, and **Space** to toggle.
+2. Selections survive changes to the search and provider. **Selected** shows your pending choices for the current site. **Added** lists already saved projects from the results. These cannot be added twice.
+3. Check the total, then click **Add 2 projects** (the label reflects the count) or press **Cmd+Enter** / **Ctrl+Enter**. **Esc** clears the search first, then closes the picker. **Cancel** discards pending selections without disconnecting. If only some additions succeed, the others stay selected for retry.
+
+Middo opens the first successfully added project and syncs only saved projects. The first sync fetches open and closed issues and milestones, not pull or merge requests. Manual refresh runs a full sync. Failed refreshes leave the previous complete cache available. The cache is local and unencrypted, including private issue content.
 
 ## Organize projects
 
-Use **…** beside a saved GitHub project to open Project settings. Save a local display name or clear it to use the repository name. Move up and Move down change the sidebar order. The selected issue stays open. Sample projects remain fixed.
+GitHub and GitLab projects share one sidebar. Short names expand to paths when needed to distinguish projects. Hover for the full path. Use **…** beside a saved project to open Project settings. Save a local display name or clear it to use the repository name. Move up and Move down change the sidebar order. The selected issue stays open. Sample projects collapse by default when real projects are present.
 
-**Remove project** requires confirmation. Middo drops the cached issues, milestones, sync progress, display name and directory link. It keeps the repository identity, read history and milestone expansion preferences so you can add it again. Removal leaves the GitHub repository, local files and account connection untouched.
+**Remove project** requires confirmation. Middo drops the cached issues, milestones, sync progress, display name and directory link. It keeps the repository identity, read history and milestone expansion preferences so you can add it again. Removal leaves the remote repository, local files and account connection untouched.
 
-### Optional local checkout
+### Optional local checkout (GitHub only)
 
 Choose **Choose folder…** and select an existing Git working tree root. If several remotes exist, select one matching the project and confirm **Link folder**. Middo recognizes standard GitHub.com HTTPS and SSH fetch URLs, including `git@github.com:owner/repo.git`. Custom SSH host aliases and bare repositories are unsupported. Matching uses the last known owner and repository name. After a rename, refresh Middo and check the checkout's remote.
 
@@ -24,7 +53,7 @@ Use the linked project's settings to reveal the folder, open a terminal or VS Co
 
 The macOS shortcuts use Finder, Terminal and Visual Studio Code. Windows targets Explorer, Windows Terminal and Code.exe. Linux targets xdg-open, x-terminal-emulator and code. Install the relevant apps and ensure the command-line launchers are available.
 
-## Reading GitHub issues
+## Reading issues
 
 The first complete sync starts with existing issues read. Upgraded projects use the last successfully cached snapshot as their baseline. New issues and changed revisions show a dot and contribute to the sidebar count, even when closed.
 

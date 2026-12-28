@@ -1,7 +1,7 @@
 use crate::{
-    connection,
+    connection::{Access, Provider},
     domain::CachedProject,
-    providers::github,
+    providers::{github, gitlab},
     storage::{self, Project, DB},
 };
 use sqlx::SqlitePool;
@@ -15,6 +15,15 @@ pub struct Workspace {
     locks: Mutex<HashMap<i64, std::sync::Arc<Mutex<()>>>>,
 }
 static NETWORK: Semaphore = Semaphore::const_new(2);
+
+impl Access {
+    async fn repository(&self, remote: i64) -> Result<String, &'static str> {
+        match self {
+            Self::Github(token) => github::repository(token, remote).await,
+            Self::Gitlab(site, token) => gitlab::repository(site, token, remote).await,
+        }
+    }
+}
 
 impl Workspace {
     pub async fn pool(&self, app: &tauri::AppHandle) -> Result<&SqlitePool, &'static str> {
@@ -42,11 +51,23 @@ pub async fn list_projects(
 pub async fn add_project(
     app: tauri::AppHandle,
     state: State<'_, Workspace>,
+    host: String,
     remote: i64,
 ) -> Result<i64, &'static str> {
-    let _guard = connection::LOCK.read().await;
-    let name = github::repository(&connection::token().await?, remote).await?;
-    storage::add(state.pool(&app).await?, remote, &name)
+    if remote <= 0 {
+        return Err("Invalid project. Refresh the project list.");
+    }
+    let _permit = NETWORK
+        .acquire()
+        .await
+        .map_err(|_| "Refresh unavailable.")?;
+    let session = Provider::for_host(&host).lock().read().await;
+    let access = session
+        .project_access(&host)
+        .await?
+        .ok_or("Connection changed. Reconnect to the original site and retry.")?;
+    let name = access.repository(remote).await?;
+    storage::add(state.pool(&app).await?, &host, remote, &name)
         .await
         .map_err(|_| DB)
 }
@@ -67,6 +88,7 @@ pub async fn cached_project(
 pub enum SyncResult {
     Synced,
     Disconnected,
+    CredentialsUnavailable,
 }
 
 #[tauri::command]
@@ -89,17 +111,23 @@ pub async fn sync_project(
         .await
         .map_err(|_| DB)?
         .ok_or("Project not found.")?;
-    let _credential = connection::LOCK.read().await;
-    let Some(token) = connection::saved_token().await? else {
-        return Ok(SyncResult::Disconnected);
+    let session = Provider::for_host(&p.host).lock().read().await;
+    let access = match session.project_access(&p.host).await {
+        Ok(Some(access)) => access,
+        Ok(None) => return Ok(SyncResult::Disconnected),
+        Err(_) => return Ok(SyncResult::CredentialsUnavailable),
     };
     let started = time::OffsetDateTime::now_utc().unix_timestamp();
     let full = manual
         || p.cursor.is_none()
         || p.full_at
             .is_none_or(|t| started - t >= 86400 || t > started);
-    let name = github::repository(&token, p.remote_id).await?;
-    let data = github::changes(&token, &name, if full { None } else { p.cursor }).await?;
+    let name = access.repository(p.remote_id).await?;
+    let cursor = if full { None } else { p.cursor };
+    let data = match access {
+        Access::Github(token) => github::changes(token, &name, cursor).await?,
+        Access::Gitlab(site, token) => gitlab::changes(site, token, p.remote_id, cursor).await?,
+    };
     storage::save(pool, id, &name, &data, started, full, p.generation)
         .await
         .map_err(|_| DB)?;

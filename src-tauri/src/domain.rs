@@ -17,7 +17,7 @@ pub struct Issue {
     pub url: String,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct Label {
     pub id: i64,
     pub name: String,

@@ -33,6 +33,7 @@ pub async fn open(path: &Path) -> Result<SqlitePool, &'static str> {
 #[derive(sqlx::FromRow, serde::Serialize)]
 pub struct Project {
     pub id: i64,
+    pub host: String,
     pub remote_id: i64,
     pub name: String,
     pub alias: Option<String>,
@@ -44,6 +45,7 @@ pub struct Project {
 
 #[derive(sqlx::FromRow)]
 pub struct SyncTarget {
+    pub host: String,
     pub generation: i64,
     pub remote_id: i64,
     pub full_at: Option<i64>,
@@ -51,27 +53,33 @@ pub struct SyncTarget {
 }
 
 pub async fn sync_target(pool: &SqlitePool, id: i64) -> sqlx::Result<Option<SyncTarget>> {
-    sqlx::query_as("SELECT remote_id,full_at,cursor,generation FROM projects LEFT JOIN sync_state ON project=id WHERE id=? AND host='github.com' AND position IS NOT NULL")
- .bind(id).fetch_optional(pool).await
+    sqlx::query_as(
+        "SELECT host,remote_id,full_at,cursor,generation FROM projects
+         LEFT JOIN sync_state ON project=id WHERE id=? AND position IS NOT NULL",
+    )
+    .bind(id)
+    .fetch_optional(pool)
+    .await
 }
 
 pub async fn projects(pool: &SqlitePool) -> sqlx::Result<Vec<Project>> {
     sqlx::query_as(
-        "SELECT id,remote_id,name,refreshed,alias,d.path AS directory,d.remote,
+        "SELECT id,host,remote_id,name,refreshed,alias,d.path AS directory,d.remote,
         (SELECT COUNT(*) FROM issue_read_status WHERE project=projects.id AND unread) AS unread
-        FROM projects LEFT JOIN sync_state s ON s.project=id LEFT JOIN directory_links d ON d.project=id WHERE host='github.com' AND position IS NOT NULL ORDER BY position",
+        FROM projects LEFT JOIN sync_state s ON s.project=id LEFT JOIN directory_links d ON d.project=id WHERE position IS NOT NULL ORDER BY position",
     )
     .fetch_all(pool)
     .await
 }
 
-pub async fn add(pool: &SqlitePool, remote: i64, name: &str) -> sqlx::Result<i64> {
+pub async fn add(pool: &SqlitePool, host: &str, remote: i64, name: &str) -> sqlx::Result<i64> {
     sqlx::query_scalar(
         "INSERT INTO projects(host,remote_id,name,position)
- VALUES('github.com',?,?,(SELECT COALESCE(MAX(position),0)+1 FROM projects))
+ VALUES(?,?,?,(SELECT COALESCE(MAX(position),0)+1 FROM projects))
  ON CONFLICT(host,remote_id) DO UPDATE SET name=excluded.name,
  position=COALESCE(projects.position,excluded.position) RETURNING id",
     )
+    .bind(host)
     .bind(remote)
     .bind(name)
     .fetch_one(pool)
@@ -217,6 +225,24 @@ pub async fn save(
             .bind(Json(m))
             .execute(&mut *tx)
             .await?;
+    }
+    // GitLab milestones, including inherited ones, have no per-project counts.
+    // Recount after merging the delta so unchanged issues still contribute.
+    if !data.milestones.is_empty() {
+        sqlx::query(
+            "WITH counts AS MATERIALIZED (
+                SELECT json_extract(payload,'$.milestone_id') AS mid,
+                       SUM(json_extract(payload,'$.closed')) AS done, COUNT(*) AS total
+                FROM issues WHERE project=?1 GROUP BY mid
+            )
+            UPDATE milestones SET payload=json_set(payload,
+                '$.closed_issues', COALESCE((SELECT done FROM counts WHERE mid=remote_id),0),
+                '$.open_issues', COALESCE((SELECT total-done FROM counts WHERE mid=remote_id),0))
+            WHERE project=?1 AND EXISTS (SELECT 1 FROM projects WHERE id=?1 AND host!='github.com')",
+        )
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
     }
     sqlx::query("INSERT INTO sync_state VALUES(?,unixepoch(),?,?) ON CONFLICT(project) DO UPDATE SET refreshed=excluded.refreshed,cursor=excluded.cursor,full_at=CASE WHEN ? THEN excluded.full_at ELSE full_at END").bind(id).bind(started).bind(started).bind(full).execute(&mut *tx).await?;
     tx.commit().await

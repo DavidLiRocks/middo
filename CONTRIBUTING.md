@@ -22,11 +22,11 @@ From the repository root, run `pnpm install --frozen-lockfile` and then `pnpm ta
 
 ## Where to make changes
 
-| Change                         | Implementation                                                                          | Test coverage                                                                           |
-| ------------------------------ | --------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| Navigation, focus or reading   | `src/app`, `src/components`                                                             | `tests/workspace.test.tsx`, `tests/reading.test.tsx`                                    |
-| GitHub connection or discovery | `src/lib/native.ts`, `src-tauri/src/connection.rs`, `src-tauri/src/providers/github.rs` | `tests/github.test.tsx` and Rust tests with scrubbed JSON in `src-tauri/tests/fixtures` |
-| Projects, sync or read rules   | `src/lib/projects.ts`, `src-tauri/src`, `src-tauri/migrations`                          | Rust tests alongside each module and interaction tests for visible behavior             |
+| Change                       | Implementation                                                                                                                                             | Test coverage                                                                                                                                |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| Navigation, focus or reading | `src/app`, `src/components`                                                                                                                                | `tests/workspace.test.tsx`, `tests/reading.test.tsx`                                                                                         |
+| Connection or discovery      | `src/components/ProviderConnection.tsx`, `src/components/ProjectPicker.tsx`, `src/lib/native.ts`, `src-tauri/src/connection.rs`, `src-tauri/src/providers` | `tests/github.test.tsx`, `tests/gitlab.test.tsx`, `tests/workspace.test.tsx` and Rust tests with scrubbed JSON in `src-tauri/tests/fixtures` |
+| Projects, sync or read rules | `src/lib/projects.ts`, `src-tauri/src`, `src-tauri/migrations`                                                                                             | Rust tests alongside each module and interaction tests for visible behavior                                                                  |
 
 Read the [architecture](docs/architecture.md) and [domain contract](docs/domain.md) before changing command payloads, storage or revision rules. Keep sample data in `src/fixtures`. Use synthetic data in tests so they run without an account.
 
@@ -56,7 +56,7 @@ cargo test --locked
 cd ..
 ```
 
-For credential changes, the optional `cargo test --locked native_round_trip -- --ignored` in `src-tauri` creates and removes a disposable OS keyring entry. It requires an unlocked keyring.
+For credential changes, the optional `cargo test --locked native_round_trip -- --ignored` in `src-tauri` verifies replacement and provider isolation with two disposable OS keyring entries. It requires an unlocked keyring.
 
 For native changes, launch the desktop app, check the version and platform, navigate sample issues by keyboard and exercise the changed path. Use a test repository for live checks. See the [macOS validation notes](docs/phase-1-validation.md) for scenarios and remaining gaps.
 

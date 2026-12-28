@@ -1,7 +1,20 @@
 import { useEffect, useRef, useState } from "react";
-import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
-import { github } from "../lib/native";
-import { workspace, type Project, type ProjectChange } from "../lib/projects";
+import {
+  useMutation,
+  useQueries,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import { github, gitlab, isCredentialError } from "../lib/native";
+import {
+  workspace,
+  providerOf,
+  type Provider,
+  type Project,
+  type ProjectChange,
+  type Selection,
+  type AddFailure,
+} from "../lib/projects";
 import { projects } from "../fixtures/projects";
 
 const refreshMs = { active: 60_000, inactive: 300_000 };
@@ -20,11 +33,8 @@ function message(e: unknown) {
 export function useProjects() {
   const client = useQueryClient();
   const [selected, select] = useState<number | string>();
-  const [disconnected, setDisconnected] = useState(false);
-  function connectionChanged(connected: boolean) {
-    setDisconnected(!connected);
-    if (connected) void client.invalidateQueries({ queryKey: ["sync"] });
-  }
+  const [paused, setPaused] = useState(new Set<string>());
+  const [blocked, setBlocked] = useState(new Set<Provider>());
   const manual = useRef(new Set<number>());
   const list = useQuery({
     ...local,
@@ -36,6 +46,33 @@ export function useProjects() {
   const active =
     saved.find((p) => p.id === selected) ??
     (typeof selected === "string" ? undefined : saved[0]);
+  const activeProvider = active && providerOf(active.host);
+  const needsCredentials = !!activeProvider && blocked.has(activeProvider);
+  const disconnected = !!active && paused.has(active.host) && !needsCredentials;
+  function connectionChanged(provider: Provider, host: string | null) {
+    setBlocked((old) => {
+      const next = new Set(old);
+      next.delete(provider);
+      return next;
+    });
+    setPaused((old) => {
+      const next = new Set(old);
+      for (const p of saved) {
+        if (providerOf(p.host) === provider && p.host !== host)
+          next.add(p.host);
+      }
+      if (host) next.delete(host);
+      return next;
+    });
+    if (host) void client.invalidateQueries({ queryKey: ["sync", host] });
+  }
+  const retry = useMutation({
+    networkMode: "always",
+    retry: false,
+    mutationFn: (provider: Provider) =>
+      (provider === "GitLab" ? gitlab : github).retryCredentials(),
+    onSuccess: (host, provider) => connectionChanged(provider, host),
+  });
   useEffect(() => {
     if (active && selected === undefined) select(active.id);
   }, [active, selected]);
@@ -55,7 +92,7 @@ export function useProjects() {
         ["projects"],
         saved.filter((p) => p.id !== id),
       );
-      client.removeQueries({ queryKey: ["sync", id] });
+      client.removeQueries({ queryKey: ["sync", saved[index].host, id] });
       client.removeQueries({ queryKey: ["cached", id] });
     }
     await reload();
@@ -72,20 +109,24 @@ export function useProjects() {
     gcTime: 0,
   });
   const jobs = useQueries({
-    queries: saved.map(({ id }) => {
+    queries: saved.map(({ id, host }) => {
       const interval =
         id === active?.id ? refreshMs.active : refreshMs.inactive;
       return {
-        queryKey: ["sync", id],
-        enabled: !disconnected,
+        queryKey: ["sync", host, id],
+        enabled: !paused.has(host) && !blocked.has(providerOf(host)),
         retry: false,
         staleTime: interval,
         refetchInterval: interval,
         refetchIntervalInBackground: true,
         queryFn: async () => {
           const outcome = await workspace.sync(id, manual.current.delete(id));
+          if (outcome === "credentialsUnavailable") {
+            setBlocked((old) => new Set(old).add(providerOf(host)));
+            return outcome;
+          }
           if (outcome === "disconnected") {
-            setDisconnected(true);
+            setPaused((old) => new Set(old).add(host));
             return outcome;
           }
           await Promise.all([
@@ -109,31 +150,53 @@ export function useProjects() {
     window.addEventListener("focus", refreshStale);
     return () => window.removeEventListener("focus", refreshStale);
   }, [active?.id, client]);
-  async function add(remote: number) {
-    const id = await workspace.add(remote);
-    await reload();
-    select(id);
+  async function add(projects: Selection[]) {
+    const results = await Promise.allSettled(
+      projects.map(({ host, remote }) => workspace.add(host, remote)),
+    );
+    const failures: AddFailure[] = [];
+    let first: number | undefined;
+    results.forEach((result, i) => {
+      if (result.status === "fulfilled") first ??= result.value;
+      else
+        failures.push({
+          project: projects[i],
+          message: message(result.reason) ?? "Could not add project.",
+        });
+    });
+    if (first !== undefined) {
+      await reload();
+      select(first);
+    }
+    return failures;
   }
   const project: Project = active
     ? {
-        repo: "github.com:" + active.remote_id,
+        repo: active.host + ":" + active.remote_id,
         name: active.name,
         issues: cache.data?.issues ?? [],
         milestones: cache.data?.milestones ?? [],
       }
     : (projects.find((p) => p.repo === selected) ?? projects[0]);
-  const error = message(
-    list.error ?? cache.error ?? (disconnected ? undefined : job?.error),
-  );
-  const status = disconnected
-    ? "GitHub disconnected · Cached data"
-    : job?.isPaused
-      ? "Offline"
-      : job?.isFetching
-        ? "Refreshing…"
-        : active?.refreshed
-          ? "Updated " + new Date(active.refreshed * 1000).toLocaleString()
-          : "Waiting for first sync";
+  const syncError = needsCredentials
+    ? retry.variables === activeProvider && isCredentialError(retry.error)
+      ? retry.error.credentials
+      : undefined
+    : disconnected
+      ? undefined
+      : job?.error;
+  const error = message(list.error ?? cache.error ?? syncError);
+  const status = needsCredentials
+    ? `${activeProvider} sync paused · Credential access needed`
+    : disconnected
+      ? `${providerOf(active!.host)} disconnected · Cached data`
+      : job?.isPaused
+        ? "Offline"
+        : job?.isFetching
+          ? "Refreshing…"
+          : active?.refreshed
+            ? "Updated " + new Date(active.refreshed * 1000).toLocaleString()
+            : "Waiting for first sync";
   return {
     project,
     active,
@@ -145,10 +208,15 @@ export function useProjects() {
     error,
     status,
     disconnected,
+    needsCredentials,
     connectionChanged,
-    busy: job?.isFetching,
+    busy: needsCredentials ? retry.isPending : job?.isFetching,
     loading: list.isFetching && !list.data,
     refresh: () => {
+      if (needsCredentials && activeProvider) {
+        if (!retry.isPending) retry.mutate(activeProvider);
+        return;
+      }
       if (!disconnected && active && job && !job.isFetching) {
         manual.current.add(active.id);
         void job.refetch();

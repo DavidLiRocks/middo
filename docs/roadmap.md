@@ -4,10 +4,14 @@
 
 **Phase 1 in progress.** GitHub.com PAT setup, OS credential storage, account validation and searchable repository discovery are implemented for one connection. Users can add discovered repositories as durable projects. SQLite caches issues and milestones with manual and scheduled refresh. Local revision-aware read state includes initial baselines, delayed reading, explicit controls and per-project unread totals.
 
-Project settings support local display names, persistent ordering, confirmed removal and optional checkout links with remote selection and desktop actions.
+Project settings support local display names, persistent ordering and confirmed removal. GitHub projects also support optional checkout links with remote selection and desktop actions.
 
-**Phase 1 validation.** [macOS live-account checks](phase-1-validation.md) covered repository discovery, synchronization, reading, project management and local checkout actions. Remaining release checks include a fine-grained PAT across restarts and native validation on Windows and Linux.
+**GitLab and project selection.** A separate PAT connection supports GitLab.com or one self-managed HTTPS site. Both providers use the same searchable multi-select picker. Only confirmed projects appear in the shared sidebar and sync issues and milestones. Both support offline reading and revision-aware unread counts.
+
+**Credential access.** Projects share one in-memory credential per provider during an app session. A failed read pauses that provider until the user retries. A macOS desktop smoke test with simulated keyring and GitLab responses verified that two projects share the initial read, denial stops further reads and explicit retry restores sync.
+
+**Phase 1 validation.** [macOS live-account checks](phase-1-validation.md) covered GitHub repository discovery, synchronization, reading, project management and local checkout actions. A separate macOS smoke test with synthetic GitLab responses covered selection, addition, issue and milestone display, manual refresh and unread persistence across restart. Remaining checks include GitHub fine-grained PAT restoration, GitLab sync and restoration with a live PAT, and native validation on Windows and Linux.
 
 **Phase 2.** Add safe issue and milestone mutations, drag between milestones, revision-aware review, a derived Review Inbox and copying issue context as Markdown.
 
-**Later.** Consider GitLab, more authentication methods, discussions, related issues, pull and merge requests, diffs, activity, mobile and optional personal data sync.
+**Later.** Consider starred project discovery, sidebar groups and pinning, more authentication methods, discussions, related issues, pull and merge requests, diffs, activity, mobile and optional personal data sync.

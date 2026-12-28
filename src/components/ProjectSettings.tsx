@@ -101,14 +101,18 @@ export function ProjectSettings({
           <X />
         </button>
       </header>
-      <p>{p.name}</p>
+      <p>
+        {p.name}
+        <br />
+        {p.host}
+      </p>
       <fieldset disabled={busy}>
         {confirm ? (
           <>
             <p>
               Remove this project from {APP_NAME} and clear its cached issues,
               milestones, display name and folder link? Read history is kept for
-              re-adding. Your files and GitHub repository stay untouched.
+              re-adding. Your files and remote repository stay untouched.
             </p>
             <div className="actions">
               <button
@@ -169,120 +173,126 @@ export function ProjectSettings({
                 Move down
               </button>
             </div>
-            <div className="localFolder">
-              <strong>Local repository</strong>
-              {folder ? (
-                <>
-                  <p>{folder.path}</p>
-                  {folder.remotes.some((r) => r.matches) ? (
-                    <label>
-                      Git remote
-                      <select
-                        value={remote}
-                        onChange={(e) => choose(e.target.value)}
+            {p.host === "github.com" && (
+              <div className="localFolder">
+                <strong>Local repository</strong>
+                {folder ? (
+                  <>
+                    <p>{folder.path}</p>
+                    {folder.remotes.some((r) => r.matches) ? (
+                      <label>
+                        Git remote
+                        <select
+                          value={remote}
+                          onChange={(e) => choose(e.target.value)}
+                        >
+                          <option value="">Choose a matching remote</option>
+                          {folder.remotes.map((r) => (
+                            <option
+                              key={r.name}
+                              value={r.name}
+                              disabled={!r.matches}
+                            >
+                              {r.name}
+                              {!r.matches && " · Different repository"}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    ) : (
+                      <p role="alert">
+                        No GitHub remote matches {p.name}. Choose another
+                        checkout.
+                      </p>
+                    )}
+                    <div className="actions">
+                      <button onClick={() => preview(null)}>Cancel</button>
+                      <button onClick={pick}>Choose another</button>
+                      <button
+                        className="primary"
+                        disabled={!remote}
+                        onClick={() =>
+                          run(async () => {
+                            preview(null);
+                            await link(p.id, remote);
+                          }, "Folder linked.")
+                        }
                       >
-                        <option value="">Choose a matching remote</option>
-                        {folder.remotes.map((r) => (
-                          <option
-                            key={r.name}
-                            value={r.name}
-                            disabled={!r.matches}
-                          >
-                            {r.name}
-                            {!r.matches && " · Different repository"}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  ) : (
-                    <p role="alert">
-                      No GitHub remote matches {p.name}. Choose another
-                      checkout.
+                        Link folder
+                      </button>
+                    </div>
+                  </>
+                ) : p.directory ? (
+                  <>
+                    <p>
+                      {p.directory}
+                      <br />
+                      Remote · {p.remote}
                     </p>
-                  )}
-                  <div className="actions">
-                    <button onClick={() => preview(null)}>Cancel</button>
-                    <button onClick={pick}>Choose another</button>
-                    <button
-                      className="primary"
-                      disabled={!remote}
-                      onClick={() =>
-                        run(async () => {
-                          preview(null);
-                          await link(p.id, remote);
-                        }, "Folder linked.")
-                      }
-                    >
-                      Link folder
+                    <div className="settingRow">
+                      <button
+                        onClick={() =>
+                          run(() => workspace.open(p.id, "reveal"))
+                        }
+                      >
+                        <FolderOpen />
+                        Reveal
+                      </button>
+                      <button
+                        onClick={() =>
+                          run(() => workspace.open(p.id, "terminal"))
+                        }
+                      >
+                        <Terminal />
+                        Terminal
+                      </button>
+                      <button
+                        onClick={() =>
+                          run(() => workspace.open(p.id, "editor"))
+                        }
+                      >
+                        <CodeXml />
+                        VS Code
+                      </button>
+                      <button
+                        onClick={() =>
+                          run(
+                            () => navigator.clipboard.writeText(p.directory!),
+                            "Path copied.",
+                          )
+                        }
+                      >
+                        <Copy />
+                        Copy path
+                      </button>
+                    </div>
+                    <div className="settingRow">
+                      <button onClick={pick}>Change folder</button>
+                      <button
+                        onClick={() =>
+                          update(
+                            { kind: "unlink" },
+                            "Folder unlinked. Local files are unchanged.",
+                          )
+                        }
+                      >
+                        Unlink folder
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <p>
+                      Optionally link a checkout on this device to open it from
+                      {APP_NAME}. Choose the repository root.
+                    </p>
+                    <button className="primary" onClick={pick}>
+                      Choose folder…
                     </button>
-                  </div>
-                </>
-              ) : p.directory ? (
-                <>
-                  <p>
-                    {p.directory}
-                    <br />
-                    Remote · {p.remote}
-                  </p>
-                  <div className="settingRow">
-                    <button
-                      onClick={() => run(() => workspace.open(p.id, "reveal"))}
-                    >
-                      <FolderOpen />
-                      Reveal
-                    </button>
-                    <button
-                      onClick={() =>
-                        run(() => workspace.open(p.id, "terminal"))
-                      }
-                    >
-                      <Terminal />
-                      Terminal
-                    </button>
-                    <button
-                      onClick={() => run(() => workspace.open(p.id, "editor"))}
-                    >
-                      <CodeXml />
-                      VS Code
-                    </button>
-                    <button
-                      onClick={() =>
-                        run(
-                          () => navigator.clipboard.writeText(p.directory!),
-                          "Path copied.",
-                        )
-                      }
-                    >
-                      <Copy />
-                      Copy path
-                    </button>
-                  </div>
-                  <div className="settingRow">
-                    <button onClick={pick}>Change folder</button>
-                    <button
-                      onClick={() =>
-                        update(
-                          { kind: "unlink" },
-                          "Folder unlinked. Local files are unchanged.",
-                        )
-                      }
-                    >
-                      Unlink folder
-                    </button>
-                  </div>
-                </>
-              ) : (
-                <>
-                  <p>
-                    Optionally link a checkout on this device to open it from
-                    {APP_NAME}. Choose the repository root.
-                  </p>
-                  <button className="primary" onClick={pick}>
-                    Choose folder…
-                  </button>
-                </>
-              )}
-            </div>
+                  </>
+                )}
+              </div>
+            )}
             <div className="settingRow">
               <button
                 className="danger"

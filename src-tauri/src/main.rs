@@ -70,9 +70,10 @@ fn main() {
             sync::cached_project,
             sync::set_issue_read,
             sync::sync_project,
-            connection::github_connect,
-            connection::github_discover,
-            connection::github_disconnect
+            connection::retry_credentials,
+            connection::provider_connect,
+            connection::provider_discover,
+            connection::provider_disconnect
         ])
         .run(context)
         .expect(concat!(env!("APP_NAME"), " failed to start"));

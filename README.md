@@ -1,8 +1,8 @@
 # Middo
 
-Middo is a keyboard-friendly desktop reader for GitHub issues. Switch repositories, scan open and closed issues by milestone, and read the original Markdown alongside the list. After the first sync, you can keep reading offline and see which issues changed when you reconnect.
+Middo is a keyboard-friendly desktop reader for GitHub and GitLab issues. Switch repositories, scan open and closed issues by milestone, and read the original Markdown alongside the list. After the first sync, you can keep reading offline and see which issues changed when you reconnect.
 
-**Early development.** Middo reads from GitHub.com and keeps read status on your device. It excludes pull requests. Editing, explicit review and a cross-project inbox are [planned](docs/roadmap.md). [Native testing](docs/phase-1-validation.md) has focused on macOS. Windows and Linux still need validation.
+**Early development.** Middo reads from GitHub.com, GitLab.com and self-managed GitLab and keeps read status on your device. It excludes pull and merge requests. Editing, explicit review and a cross-project inbox are [planned](docs/roadmap.md). [Native testing](docs/phase-1-validation.md) has focused on macOS. Windows and Linux still need validation.
 
 ## Try the reader without a GitHub account
 
@@ -32,11 +32,16 @@ Install the [desktop prerequisites](CONTRIBUTING.md#desktop-setup). Stop the bro
 pnpm tauri dev
 ```
 
-Open **GitHub** in the sidebar. Connect one GitHub.com account with a fine-grained personal access token granting read-only **Issues** and **Metadata** access to selected repositories. Choose **Add project**. No local checkout is required.
+Open **GitHub** or **GitLab** in the sidebar. You can connect one account of each type:
+
+- **GitHub.com:** Use a fine-grained personal access token granting read-only **Issues** and **Metadata** access to selected repositories.
+- **GitLab:** Keep `https://gitlab.com` or enter the HTTPS address of your organization’s GitLab installation, then paste a personal access token from that site with `read_api`.
+
+Search by name or path, check the projects you want to follow, then confirm the count with **Add**. Only those projects appear in the sidebar and sync. Use **+ Add project** to choose more later. No local checkout is required.
 
 The first complete sync marks existing issues read. After that, new or changed issues get a dot. Select one and keep the window focused for a second to mark it read, or use the reader toolbar.
 
-**Local privacy.** Middo stores the token in the OS keyring. The SQLite cache contains plaintext issue content, including private issues. Disconnecting removes the local token and leaves cached projects readable.
+**Local privacy.** Middo stores each provider’s token separately in the OS keyring. The SQLite cache contains plaintext issue content, including private issues. Disconnecting removes only the selected provider’s local token and leaves cached projects readable.
 
 See the [desktop guide](docs/guide.md) for token setup, refresh, project removal and optional links to local checkouts.
 

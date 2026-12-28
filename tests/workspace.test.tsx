@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { App } from "../src/app/App";
 import { usePreferences } from "../src/app/preferences";
@@ -22,6 +22,7 @@ HTMLDialogElement.prototype.close = function () {
 };
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.restoreAllMocks();
   usePreferences.setState({ collapsed: {}, theme: "System" });
 });
@@ -96,14 +97,15 @@ it("keeps embedded HTML, links and remote images inert", () => {
   expect(screen.getByText("private")).toBeTruthy();
 });
 
-import { github } from "../src/lib/native";
-import { workspace } from "../src/lib/projects";
+import { github, gitlab } from "../src/lib/native";
+import { workspace, type Saved } from "../src/lib/projects";
 import { waitFor } from "@testing-library/react";
 
 it("adds a discovered repository, keeps cached issues through a failed refresh and preserves selection", async () => {
   const user = userEvent.setup();
   const saved = {
     id: 5,
+    host: "github.com",
     remote_id: 77,
     name: "org/live",
     refreshed: 1700000000,
@@ -152,9 +154,10 @@ it("adds a discovered repository, keeps cached issues through a failed refresh a
     )
     .mockResolvedValue("synced");
   render(<App />);
-  await user.click(await screen.findByText("GitHub"));
-  await user.click(await screen.findByText("Add project"));
-  expect(workspace.add).toHaveBeenCalledWith(77);
+  await user.click(await screen.findByRole("button", { name: "GitHub" }));
+  await user.click(await screen.findByRole("checkbox", { name: "org/live" }));
+  await user.click(screen.getByText("Add 1 project"));
+  expect(workspace.add).toHaveBeenCalledWith("github.com", 77);
   await screen.findByRole("heading", { name: "Cached issue" });
   expect(sync).toHaveBeenCalledWith(5, false);
   expect(screen.queryByLabelText("Unread")).toBeNull();
@@ -181,6 +184,7 @@ it("updates the reader, list and project count from local read state", async () 
   vi.spyOn(workspace, "list").mockImplementation(async () => [
     {
       id: 7,
+      host: "github.com",
       remote_id: 27,
       name: "org/tools",
       refreshed: 1700000000,
@@ -232,6 +236,7 @@ it("keeps the reader selected through organization and confirms removal before s
   vi.spyOn(github, "available").mockReturnValue(true);
   const first = {
     id: 1,
+    host: "github.com",
     remote_id: 11,
     name: "team/one",
     refreshed: null,
@@ -284,6 +289,7 @@ it("links only a chosen matching remote, opens it by project ID and unlinks loca
     {
       id: 1,
       remote_id: 44,
+      host: "github.com",
       name: "team/tool",
       directory,
       remote: directory ? "origin" : null,
@@ -334,7 +340,14 @@ it("treats a standalone #number as an exact lookup even when other issues mentio
   const user = userEvent.setup();
   vi.spyOn(github, "available").mockReturnValue(true);
   vi.spyOn(workspace, "list").mockResolvedValue([
-    { id: 1, remote_id: 11, name: "org/live", unread: 0, refreshed: 1 },
+    {
+      id: 1,
+      host: "github.com",
+      remote_id: 11,
+      name: "org/live",
+      unread: 0,
+      refreshed: 1,
+    },
   ]);
   vi.spyOn(workspace, "sync").mockResolvedValue("synced");
   const item = {
@@ -382,7 +395,14 @@ it("pauses refresh after disconnect and refreshes the cached workspace on reconn
   vi.spyOn(github, "disconnect").mockResolvedValue();
   vi.spyOn(github, "connect").mockResolvedValue(result);
   vi.spyOn(workspace, "list").mockResolvedValue([
-    { id: 5, remote_id: 77, name: "org/tools", unread: 0, refreshed: 1 },
+    {
+      id: 5,
+      host: "github.com",
+      remote_id: 77,
+      name: "org/tools",
+      unread: 0,
+      refreshed: 1,
+    },
   ]);
   vi.spyOn(workspace, "cached").mockResolvedValue({
     issues: [],
@@ -391,7 +411,7 @@ it("pauses refresh after disconnect and refreshes the cached workspace on reconn
   const sync = vi.spyOn(workspace, "sync").mockResolvedValue("synced");
   render(<App />);
   await screen.findByText(/Updated /);
-  await user.click(screen.getByText("GitHub"));
+  await user.click(screen.getByRole("button", { name: "GitHub" }));
   await user.click(await screen.findByText("Disconnect"));
   await user.click(screen.getByText("Remove token"));
   await screen.findByText(/GitHub disconnected/);
@@ -404,4 +424,354 @@ it("pauses refresh after disconnect and refreshes the cached workspace on reconn
   await user.click(screen.getByText("Connect"));
   await waitFor(() => expect(sync).toHaveBeenCalledTimes(2));
   expect(screen.queryByText(/GitHub disconnected/)).toBeNull();
+});
+
+it("keeps the selected GitHub project and its refresh active through GitLab changes", async () => {
+  const user = userEvent.setup();
+  vi.spyOn(github, "available").mockReturnValue(true);
+  const disconnect = vi.spyOn(github, "disconnect").mockResolvedValue();
+  vi.spyOn(gitlab, "available").mockReturnValue(true);
+  vi.spyOn(gitlab, "discover").mockResolvedValue({
+    site: "https://work.test/gitlab",
+    account: { id: 2, login: "old" },
+    repositories: [],
+  });
+  vi.spyOn(gitlab, "connect").mockResolvedValue({
+    site: "https://work.test/gitlab",
+    account: { id: 3, login: "new" },
+    repositories: [],
+  });
+  vi.spyOn(gitlab, "disconnect").mockResolvedValue();
+  vi.spyOn(workspace, "list").mockResolvedValue([
+    {
+      id: 5,
+      host: "github.com",
+      remote_id: 77,
+      name: "org/tools",
+      unread: 0,
+      refreshed: 1,
+    },
+  ]);
+  vi.spyOn(workspace, "cached").mockResolvedValue({
+    issues: [],
+    milestones: [],
+  });
+  const sync = vi.spyOn(workspace, "sync").mockResolvedValue("synced");
+  render(<App />);
+  await screen.findByText(/Updated /);
+  await user.click(screen.getByRole("button", { name: "GitLab" }));
+  await user.click(await screen.findByText("Edit connection"));
+  await user.keyboard("example{Enter}");
+  expect(gitlab.connect).toHaveBeenCalledWith(
+    "example",
+    "https://work.test/gitlab",
+  );
+  await screen.findByText("@new");
+  await user.click(screen.getByText("Disconnect"));
+  await user.click(screen.getByText("Remove token"));
+  await screen.findByText("Connect");
+  await user.click(screen.getByLabelText("Close GitLab"));
+  expect(document.activeElement).toBe(
+    screen.getByRole("button", { name: "GitLab" }),
+  );
+  expect(disconnect).not.toHaveBeenCalled();
+  expect(sync).toHaveBeenCalledTimes(1);
+  expect(screen.getByTitle("org/tools").getAttribute("aria-pressed")).toBe(
+    "true",
+  );
+  await user.click(screen.getByLabelText("Refresh project"));
+  expect(sync).toHaveBeenLastCalledWith(5, true);
+});
+
+const site = "https://work.test:8443/engineering";
+
+it("pauses a denied provider across focus changes and retries only the saved site", async () => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  const user = userEvent.setup();
+  vi.spyOn(github, "available").mockReturnValue(true);
+  const retry = vi
+    .spyOn(gitlab, "retryCredentials")
+    .mockRejectedValueOnce({ credentials: "Access denied." })
+    .mockResolvedValue(site);
+  const other = "https://work.test/other";
+  vi.spyOn(workspace, "list").mockResolvedValue(
+    [site, site, other, "github.com"].map((host, i) => ({
+      id: i + 1,
+      remote_id: i + 1,
+      host,
+      name: `team/project-${i + 1}`,
+      unread: 0,
+      refreshed: 1,
+    })),
+  );
+  vi.spyOn(workspace, "cached").mockResolvedValue({
+    issues: [
+      {
+        ...projects[0].issues[0],
+        id: 8,
+        title: "Cached trail",
+        milestone_id: null,
+        milestone: undefined,
+        revision: "read:v1:cached",
+        unread: false,
+      },
+    ],
+    milestones: [],
+  });
+  const sync = vi
+    .spyOn(workspace, "sync")
+    .mockImplementation(async (id) =>
+      id === 4 ? "synced" : "credentialsUnavailable",
+    );
+  render(<App />);
+  await screen.findByText(/GitLab sync paused/);
+  await screen.findByRole("heading", { name: "Cached trail" });
+  expect(sync).toHaveBeenCalledTimes(4);
+  sync.mockClear();
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(300_000);
+  });
+  window.dispatchEvent(new Event("focus"));
+  expect(sync.mock.calls).toEqual([[4, false]]);
+  await user.click(screen.getByText("project-2"));
+  const button = await screen.findByLabelText("Retry credential access");
+  expect(retry).not.toHaveBeenCalled();
+  button.focus();
+  await user.keyboard("{Enter}");
+  await screen.findByText("Access denied.");
+  expect(retry).toHaveBeenCalledOnce();
+  expect(sync).toHaveBeenCalledTimes(1);
+  sync.mockResolvedValue("synced");
+  await user.click(button);
+  await screen.findByText(/Updated /, { selector: '[role="status"]' });
+  expect(retry).toHaveBeenCalledTimes(2);
+  expect(sync.mock.calls.slice(1)).toEqual([
+    [1, false],
+    [2, false],
+  ]);
+  await user.click(screen.getByText("project-3"));
+  await screen.findByText("GitLab disconnected · Cached data");
+  expect(screen.getByRole("heading", { name: "Cached trail" })).toBeTruthy();
+});
+
+const catalog = {
+  site,
+  account: { id: 3, login: "pilot" },
+  repositories: Array.from({ length: 296 }, (_, i) => ({
+    id: i + 1,
+    full_name: `team/${i < 200 ? "mobile" : "web"}/app-${i + 1}`,
+    archived: false,
+    private: true,
+    description: null,
+  })),
+};
+
+it("adds only the chosen GitLab projects from 296 results and opens the first selection", async () => {
+  const user = userEvent.setup();
+  const saved: Saved[] = [];
+  vi.spyOn(github, "available").mockReturnValue(true);
+  vi.spyOn(github, "discover").mockResolvedValue(null);
+  vi.spyOn(gitlab, "available").mockReturnValue(true);
+  vi.spyOn(gitlab, "discover").mockResolvedValue(catalog);
+  vi.spyOn(workspace, "list").mockImplementation(async () => [...saved]);
+  const add = vi
+    .spyOn(workspace, "add")
+    .mockImplementation(async (host, remote) => {
+      const id = saved.length + 10;
+      saved.push({
+        id,
+        host,
+        remote_id: remote,
+        name: catalog.repositories[remote - 1].full_name,
+        refreshed: 1,
+        unread: 0,
+      });
+      return id;
+    });
+  const sync = vi.spyOn(workspace, "sync").mockResolvedValue("synced");
+  vi.spyOn(workspace, "cached").mockImplementation(async (id) => ({
+    issues: [
+      {
+        ...projects[0].issues[0],
+        title: `GitLab issue ${id}`,
+        id: 1,
+        milestone_id: 42,
+        milestone: "Launch",
+        revision: "read:v1:abc",
+        unread: false,
+      },
+    ],
+    milestones: [{ id: 42, name: "Launch", closed: false }],
+  }));
+  render(<App />);
+  const trigger = screen.getByRole("button", { name: "Add project" });
+  await user.click(trigger);
+  const dialog = within(screen.getByRole("dialog"));
+  await user.click(dialog.getByRole("button", { name: "GitLab" }));
+  await dialog.findByText("296 projects");
+  expect(dialog.getByText("0 selected")).toBeTruthy();
+  expect(sync).not.toHaveBeenCalled();
+  await user.keyboard("app-296{Enter}");
+  await user.keyboard("mobile/app-199{ArrowDown}");
+  expect(document.activeElement).toBe(
+    dialog.getByLabelText("team/mobile/app-199"),
+  );
+  await user.keyboard(" ");
+  await user.click(dialog.getByText("Selected"));
+  expect(dialog.getAllByRole("checkbox", { checked: true })).toHaveLength(2);
+  expect(add).not.toHaveBeenCalled();
+  await user.click(dialog.getByText("Add 2 projects"));
+  await screen.findByRole("heading", { name: "GitLab issue 10" });
+  expect(document.activeElement).toBe(trigger);
+  expect(add.mock.calls).toEqual([
+    [site, 296],
+    [site, 199],
+  ]);
+  expect(sync.mock.calls).toEqual([
+    [10, false],
+    [11, false],
+  ]);
+  expect(screen.getByText("app-296")).toBeTruthy();
+  expect(screen.getByText("app-199")).toBeTruthy();
+  expect(screen.queryByText("Atlas")).toBeNull();
+  await user.click(screen.getByText("app-199"));
+  await screen.findByRole("heading", { name: "GitLab issue 11" });
+  await user.click(screen.getByLabelText("Settings for team/mobile/app-199"));
+  expect(screen.queryByText("Choose folder…")).toBeNull();
+  await user.click(screen.getByText("Done"));
+  await user.click(trigger);
+  await user.click(await screen.findByText("Added", { selector: "button" }));
+  const added = within(
+    screen.getByRole("dialog"),
+  ).getAllByRole<HTMLInputElement>("checkbox");
+  expect(added).toHaveLength(2);
+  expect(added.every((box) => box.checked && box.disabled)).toBe(true);
+  await user.keyboard("mobile{Escape}");
+  expect(screen.getByLabelText<HTMLInputElement>("Find project").value).toBe(
+    "",
+  );
+  await user.keyboard("{Escape}");
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(document.activeElement).toBe(trigger);
+  expect(add).toHaveBeenCalledTimes(2);
+});
+
+it("pauses only the disconnected site and resumes cached projects when that site is restored", async () => {
+  const user = userEvent.setup();
+  vi.spyOn(github, "available").mockReturnValue(true);
+  vi.spyOn(gitlab, "available").mockReturnValue(true);
+  vi.spyOn(gitlab, "discover").mockResolvedValue(catalog);
+  const other = "https://work.test:8443/another";
+  vi.spyOn(gitlab, "connect").mockResolvedValue({
+    ...catalog,
+    site: other,
+    repositories: [],
+  });
+  vi.spyOn(workspace, "list").mockResolvedValue(
+    [other, site, "github.com"].map((host, i) => ({
+      host,
+      id: i + 1,
+      remote_id: 77,
+      name: "team/app",
+      unread: 0,
+      refreshed: 1,
+    })),
+  );
+  vi.spyOn(workspace, "cached").mockResolvedValue({
+    issues: [],
+    milestones: [],
+  });
+  const sync = vi
+    .spyOn(workspace, "sync")
+    .mockResolvedValueOnce("disconnected")
+    .mockResolvedValue("synced");
+  render(<App />);
+  await screen.findByText("GitLab disconnected · Cached data");
+  expect(sync).toHaveBeenCalledTimes(3);
+  await user.click(screen.getByTitle(`${site}/team/app`));
+  expect(
+    screen.getByLabelText<HTMLButtonElement>("Refresh project").disabled,
+  ).toBe(false);
+  await user.click(screen.getByRole("button", { name: "GitLab" }));
+  await user.click(await screen.findByText("Edit connection"));
+  const url = screen.getByLabelText("GitLab site URL");
+  await user.clear(url);
+  await user.type(url, other);
+  await user.tab();
+  await user.keyboard("example{Enter}");
+  await screen.findByText("GitLab disconnected · Cached data");
+  await user.click(screen.getByText("Cancel"));
+  expect(sync.mock.calls.slice(3)).toEqual([[1, false]]);
+  await user.click(screen.getByTitle(`${other}/team/app`));
+  expect(
+    screen.getByLabelText<HTMLButtonElement>("Refresh project").disabled,
+  ).toBe(false);
+  await user.click(screen.getByTitle("team/app"));
+  expect(
+    screen.getByLabelText<HTMLButtonElement>("Refresh project").disabled,
+  ).toBe(false);
+});
+
+it("distinguishes identical remote IDs, keeps successful additions and retries only failures", async () => {
+  const user = userEvent.setup();
+  const saved: Saved[] = [
+    {
+      id: 1,
+      host: "github.com",
+      remote_id: 1,
+      name: "other/app-1",
+      refreshed: 1,
+      unread: 0,
+    },
+  ];
+  vi.spyOn(github, "available").mockReturnValue(true);
+  vi.spyOn(gitlab, "available").mockReturnValue(true);
+  vi.spyOn(gitlab, "discover").mockResolvedValue({
+    ...catalog,
+    repositories: catalog.repositories.slice(0, 2),
+  });
+  vi.spyOn(workspace, "list").mockImplementation(async () => [...saved]);
+  vi.spyOn(workspace, "cached").mockResolvedValue({
+    issues: [],
+    milestones: [],
+  });
+  vi.spyOn(workspace, "sync").mockResolvedValue("synced");
+  let fail = true;
+  const add = vi
+    .spyOn(workspace, "add")
+    .mockImplementation(async (host, remote) => {
+      if (remote === 2 && fail) throw "Access denied";
+      saved.push({
+        id: remote + 1,
+        host,
+        remote_id: remote,
+        name: catalog.repositories[remote - 1].full_name,
+        refreshed: 1,
+        unread: 0,
+      });
+      return remote + 1;
+    });
+  render(<App />);
+  await screen.findByTitle("other/app-1");
+  await user.click(screen.getByRole("button", { name: "GitLab" }));
+  await user.click(await screen.findByLabelText("team/mobile/app-1"));
+  await user.click(screen.getByLabelText("team/mobile/app-2"));
+  await user.click(screen.getByText("Add 2 projects"));
+  expect((await screen.findByRole("alert")).textContent).toContain(
+    "Access denied",
+  );
+  expect(
+    screen.getByLabelText<HTMLInputElement>("team/mobile/app-1").disabled,
+  ).toBe(true);
+  expect(screen.getByText("1 selected")).toBeTruthy();
+  fail = false;
+  await user.click(screen.getByText("Add 1 project"));
+  await screen.findByText("app-2");
+  expect(screen.getByText("other/app-1")).toBeTruthy();
+  expect(screen.getByText("team/mobile/app-1")).toBeTruthy();
+  expect(add.mock.calls).toEqual([
+    [site, 1],
+    [site, 2],
+    [site, 2],
+  ]);
 });

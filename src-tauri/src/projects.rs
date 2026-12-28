@@ -99,8 +99,10 @@ fn manage_projects_without_losing_personal_state() {
         let temp = tempfile::tempdir().unwrap();
         let path = temp.path().join("workspace.db");
         let db = open(&path).await.unwrap();
-        let a = add(&db, 12, "org/a").await.unwrap();
-        let b = add(&db, 13, "org/b").await.unwrap();
+        let a = add(&db, "github.com", 12, "org/a").await.unwrap();
+        let b = add(&db, "https://git.test/team", 13, "org/b")
+            .await
+            .unwrap();
         change(&db, b, Change::Up).await.unwrap();
         change(
             &db,
@@ -143,7 +145,12 @@ fn manage_projects_without_losing_personal_state() {
         assert_eq!(projects(&db).await.unwrap().len(), 1);
         assert!(cached(&db, b).await.unwrap().issues.is_empty());
         assert!(cached(&db, b).await.unwrap().milestones.is_empty());
-        assert_eq!(add(&db, 13, "new/b").await.unwrap(), b);
+        assert_eq!(
+            add(&db, "https://git.test/team", 13, "new/b")
+                .await
+                .unwrap(),
+            b
+        );
         let restored = projects(&db).await.unwrap().remove(1);
         assert!(
             restored.alias.is_none()

@@ -1,0 +1,7 @@
+{
+  "user_id": 15,
+  "active": true,
+  "scopes": ["read_api"],
+  "revoked": false,
+  "name": "sample token"
+}

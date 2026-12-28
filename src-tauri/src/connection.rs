@@ -1,20 +1,170 @@
-use crate::providers::github::{discover, Discovery};
+use crate::providers::{github, gitlab, Discovery};
 use keyring::{Entry, Error};
-use tokio::sync::RwLock;
+use serde::{Deserialize, Serialize};
+use std::future::Future;
+use tokio::sync::{OnceCell, RwLock};
 
-pub static LOCK: RwLock<()> = RwLock::const_new(());
-const STORAGE: &str = "OS credential storage unavailable. Unlock your keyring and retry.";
+const STORAGE: &str =
+    "Cannot access the OS credential store. Check permissions or unlock it, then retry.";
 
-async fn keyring<T: Send + 'static>(
-    action: impl FnOnce(Entry) -> keyring::Result<T> + Send + 'static,
-) -> Result<T, &'static str> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let entry = Entry::new("app.middo.desktop", "github.com")?;
-        action(entry)
-    })
-    .await
-    .map_err(|_| STORAGE)?
-    .map_err(|_| STORAGE)
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Provider {
+    Github,
+    Gitlab,
+}
+
+impl Provider {
+    // Existing GitHub projects use the bare domain. GitLab identities always
+    // include the canonical HTTPS origin and any installation path.
+    pub fn for_host(host: &str) -> Self {
+        if host == "github.com" {
+            Self::Github
+        } else {
+            Self::Gitlab
+        }
+    }
+
+    fn entry_name(self) -> &'static str {
+        match self {
+            Self::Github => "github.com",
+            Self::Gitlab => "gitlab.com",
+        }
+    }
+
+    pub fn lock(self) -> &'static RwLock<Session> {
+        static GITHUB: RwLock<Session> = RwLock::const_new(Session::new(Provider::Github));
+        static GITLAB: RwLock<Session> = RwLock::const_new(Session::new(Provider::Gitlab));
+        match self {
+            Self::Github => &GITHUB,
+            Self::Gitlab => &GITLAB,
+        }
+    }
+
+    async fn keyring<T: Send + 'static>(
+        self,
+        action: impl FnOnce(Entry) -> keyring::Result<T> + Send + 'static,
+    ) -> Result<T, &'static str> {
+        tauri::async_runtime::spawn_blocking(move || {
+            let entry = Entry::new("app.middo.desktop", self.entry_name())?;
+            action(entry)
+        })
+        .await
+        .map_err(|_| STORAGE)?
+        .map_err(|_| STORAGE)
+    }
+
+    fn restore(self, saved: String) -> Result<Access, &'static str> {
+        match self {
+            Self::Github => Ok(Access::Github(saved)),
+            Self::Gitlab => {
+                let (site, token) = GitlabCredential::restore(saved)?;
+                Ok(Access::Gitlab(site, token))
+            }
+        }
+    }
+}
+
+pub struct Session {
+    provider: Provider,
+    // Cache the entire result: a denied read must also stop queued syncs from prompting.
+    saved: OnceCell<Result<Option<Access>, &'static str>>,
+}
+
+impl Session {
+    const fn new(provider: Provider) -> Self {
+        Self {
+            provider,
+            saved: OnceCell::const_new(),
+        }
+    }
+
+    async fn load(
+        &self,
+        read: impl Future<Output = Result<Option<String>, &'static str>>,
+    ) -> Result<Option<&Access>, &'static str> {
+        self.saved
+            .get_or_init(|| async {
+                read.await?
+                    .map(|saved| self.provider.restore(saved))
+                    .transpose()
+            })
+            .await
+            .as_ref()
+            .map(Option::as_ref)
+            .map_err(|e| *e)
+    }
+
+    async fn access(&self) -> Result<Option<&Access>, &'static str> {
+        self.load(self.provider.keyring(|e| optional(e.get_password())))
+            .await
+    }
+
+    pub async fn project_access(&self, host: &str) -> Result<Option<&Access>, &'static str> {
+        Ok(self.access().await?.filter(|access| access.host() == host))
+    }
+
+    fn retry_failed_read(&mut self) {
+        if matches!(self.saved.get(), Some(Err(_))) {
+            self.saved.take();
+        }
+    }
+
+    fn replace(&mut self, access: Option<Access>) {
+        self.saved = OnceCell::new_with(Some(Ok(access)));
+    }
+}
+
+pub enum Access {
+    Github(String),
+    Gitlab(gitlab::Site, String),
+}
+
+impl Access {
+    fn host(&self) -> &str {
+        match self {
+            Self::Github(_) => "github.com",
+            Self::Gitlab(site, _) => site.as_str(),
+        }
+    }
+}
+
+// Keep the site and secret in one keyring write so a saved PAT can never be
+// paired with a newly edited URL, even if the app quits during replacement.
+#[derive(Serialize, Deserialize)]
+struct GitlabCredential {
+    site: String,
+    token: String,
+}
+
+impl GitlabCredential {
+    fn restore(value: String) -> Result<(gitlab::Site, String), &'static str> {
+        // Earlier versions stored a bare GitLab.com token in this slot.
+        let credential = if value.starts_with('{') {
+            serde_json::from_str::<Self>(&value).map_err(|_| STORAGE)?
+        } else {
+            Self {
+                site: "https://gitlab.com".into(),
+                token: value,
+            }
+        };
+        if !valid_token(&credential.token) {
+            return Err(STORAGE);
+        }
+        Ok((gitlab::Site::parse(&credential.site)?, credential.token))
+    }
+}
+
+fn valid_token(token: &str) -> bool {
+    !token.is_empty() && token.len() <= 1024 && token.bytes().all(|b| b.is_ascii_graphic())
+}
+
+#[derive(Serialize)]
+#[serde(untagged)]
+pub enum DiscoveryError {
+    Message(&'static str),
+    Credentials { credentials: &'static str },
+    Gitlab { site: String, message: &'static str },
 }
 
 fn optional<T>(result: keyring::Result<T>) -> keyring::Result<Option<T>> {
@@ -24,44 +174,215 @@ fn optional<T>(result: keyring::Result<T>) -> keyring::Result<Option<T>> {
     }
 }
 
-pub async fn saved_token() -> Result<Option<String>, &'static str> {
-    keyring(|e| optional(e.get_password())).await
-}
-
-pub async fn token() -> Result<String, &'static str> {
-    saved_token()
-        .await?
-        .ok_or("Connect GitHub to refresh this project.")
+#[tauri::command]
+pub async fn retry_credentials(provider: Provider) -> Result<Option<String>, DiscoveryError> {
+    let mut session = provider.lock().write().await;
+    session.retry_failed_read();
+    session
+        .access()
+        .await
+        .map(|access| access.map(|a| a.host().to_owned()))
+        .map_err(|credentials| DiscoveryError::Credentials { credentials })
 }
 
 #[tauri::command]
-pub async fn github_discover() -> Result<Option<Discovery>, &'static str> {
-    let _guard = LOCK.write().await;
-    match saved_token().await? {
-        Some(token) => discover(&token).await.map(Some),
-        None => Ok(None),
-    }
+pub async fn provider_discover(provider: Provider) -> Result<Option<Discovery>, DiscoveryError> {
+    let session = provider.lock().read().await;
+    let Some(access) = session
+        .access()
+        .await
+        .map_err(|credentials| DiscoveryError::Credentials { credentials })?
+    else {
+        return Ok(None);
+    };
+    let result = match access {
+        Access::Github(token) => github::discover(token)
+            .await
+            .map_err(DiscoveryError::Message)?,
+        Access::Gitlab(site, token) => {
+            gitlab::discover(site, token)
+                .await
+                .map_err(|message| DiscoveryError::Gitlab {
+                    site: site.as_str().to_owned(),
+                    message,
+                })?
+        }
+    };
+    Ok(Some(result))
 }
 
 #[tauri::command]
-pub async fn github_connect(token: String) -> Result<Discovery, &'static str> {
-    let _guard = LOCK.write().await;
-    if token.trim().is_empty()
-        || token.len() > 1024
-        || !token.trim().bytes().all(|b| b.is_ascii_graphic())
-    {
-        return Err("Enter a GitHub personal access token.");
+pub async fn provider_connect(
+    provider: Provider,
+    token: String,
+    site: Option<String>,
+) -> Result<Discovery, &'static str> {
+    let mut session = provider.lock().write().await;
+    let token = token.trim();
+    if !valid_token(token) {
+        return Err("Enter a personal access token without spaces or line breaks.");
     }
-    let result = discover(token.trim()).await?;
-    keyring(move |e| e.set_password(token.trim())).await?;
+    let (result, access) = match provider {
+        Provider::Github => (
+            github::discover(token).await?,
+            Access::Github(token.to_owned()),
+        ),
+        Provider::Gitlab => {
+            let site = gitlab::Site::parse(site.as_deref().unwrap_or_default())?;
+            let result = gitlab::discover(&site, token).await?;
+            (result, Access::Gitlab(site, token.to_owned()))
+        }
+    };
+    let credential = match &access {
+        Access::Github(token) => token.clone(),
+        Access::Gitlab(site, token) => serde_json::to_string(&GitlabCredential {
+            site: site.as_str().to_owned(),
+            token: token.clone(),
+        })
+        .map_err(|_| STORAGE)?,
+    };
+    provider
+        .keyring(move |e| e.set_password(&credential))
+        .await?;
+    session.replace(Some(access));
     Ok(result)
 }
 
 #[tauri::command]
-pub async fn github_disconnect() -> Result<(), &'static str> {
-    let _guard = LOCK.write().await;
-    keyring(|e| optional(e.delete_credential())).await?;
+pub async fn provider_disconnect(provider: Provider) -> Result<(), &'static str> {
+    let mut session = provider.lock().write().await;
+    provider
+        .keyring(|e| optional(e.delete_credential()))
+        .await?;
+    session.replace(None);
     Ok(())
+}
+
+#[test]
+fn separates_provider_credentials_and_operations() {
+    let github: Provider = serde_json::from_str("\"github\"").unwrap();
+    let gitlab: Provider = serde_json::from_str("\"gitlab\"").unwrap();
+    assert_eq!(github.entry_name(), "github.com");
+    assert_eq!(gitlab.entry_name(), "gitlab.com");
+    assert!(serde_json::from_str::<Provider>("\"other\"").is_err());
+    let _guard = gitlab.lock().try_write().unwrap();
+    assert!(github.lock().try_read().is_ok());
+    assert!(gitlab.lock().try_read().is_err());
+}
+
+#[test]
+fn saved_tokens_are_bound_to_their_original_site() {
+    let (site, token) = GitlabCredential::restore("legacy-example".into()).unwrap();
+    assert_eq!(site.as_str(), "https://gitlab.com");
+    assert_eq!(token, "legacy-example");
+    let saved = serde_json::to_string(&GitlabCredential {
+        site: "https://work.test:8443/scm".into(),
+        token: "example".into(),
+    })
+    .unwrap();
+    tauri::async_runtime::block_on(async {
+        let mut session = Session::new(Provider::Gitlab);
+        session.load(async { Ok(Some(saved)) }).await.unwrap();
+        for host in [
+            "https://work.test:8443",
+            "https://work.test/scm",
+            "https://another.test",
+        ] {
+            assert!(session.project_access(host).await.unwrap().is_none());
+        }
+        let host = "https://work.test:8443/scm";
+        assert!(matches!(
+            session.project_access(host).await,
+            Ok(Some(Access::Gitlab(_, token))) if token == "example"
+        ));
+        session.replace(Some(
+            Provider::Gitlab.restore("replacement".into()).unwrap(),
+        ));
+        assert!(session.project_access(host).await.unwrap().is_none());
+        assert!(matches!(
+            session.project_access("https://gitlab.com").await,
+            Ok(Some(Access::Gitlab(_, token))) if token == "replacement"
+        ));
+        session.replace(None);
+        assert!(session
+            .load(async { panic!("read after disconnect") })
+            .await
+            .unwrap()
+            .is_none());
+    });
+    assert!(
+        GitlabCredential::restore(r#"{"site":"http://bad.test","token":"example"}"#.into())
+            .is_err()
+    );
+    assert!(GitlabCredential::restore(r#"{"token":"example"}"#.into()).is_err());
+}
+
+#[test]
+fn concurrent_requests_share_one_read_even_if_access_is_denied() {
+    use std::sync::{
+        atomic::{AtomicUsize, Ordering},
+        Arc,
+    };
+    tauri::async_runtime::block_on(async {
+        for denied in [false, true] {
+            let session = Arc::new(Session::new(Provider::Github));
+            let reads = Arc::new(AtomicUsize::new(0));
+            let mut requests = Vec::new();
+            for _ in 0..8 {
+                let session = session.clone();
+                let reads = reads.clone();
+                requests.push(tokio::spawn(async move {
+                    let result = session
+                        .load(async {
+                            reads.fetch_add(1, Ordering::Relaxed);
+                            tokio::task::yield_now().await;
+                            if denied {
+                                Err(STORAGE)
+                            } else {
+                                Ok(Some("example".into()))
+                            }
+                        })
+                        .await;
+                    if denied {
+                        assert!(matches!(result, Err(STORAGE)));
+                    } else {
+                        assert!(matches!(result, Ok(Some(Access::Github(_)))));
+                    }
+                }));
+            }
+            for request in requests {
+                request.await.unwrap();
+            }
+            assert_eq!(reads.load(Ordering::Relaxed), 1);
+        }
+    });
+}
+
+#[test]
+fn only_an_explicit_retry_can_repeat_a_failed_read() {
+    tauri::async_runtime::block_on(async {
+        let mut session = Session::new(Provider::Gitlab);
+        for _ in 0..2 {
+            assert!(matches!(
+                session.load(async { Err(STORAGE) }).await,
+                Err(STORAGE)
+            ));
+            assert!(matches!(
+                session.load(async { panic!("automatic retry") }).await,
+                Err(STORAGE)
+            ));
+            session.retry_failed_read();
+        }
+        session
+            .load(async { Ok(Some("example".into())) })
+            .await
+            .unwrap();
+        session.retry_failed_read();
+        assert!(matches!(
+            session.load(async { panic!("already authorized") }).await,
+            Ok(Some(Access::Gitlab(..)))
+        ));
+    });
 }
 
 #[test]
@@ -73,16 +394,31 @@ fn missing_credential_is_distinct_from_unavailable_storage() {
 #[test]
 #[ignore = "requires an unlocked OS keyring"]
 fn native_round_trip() {
-    let name = format!(
-        "smoke-{}-{:?}",
+    let service = format!(
+        "app.middo.desktop.tests.{}.{}",
         std::process::id(),
-        std::time::SystemTime::now()
+        time::OffsetDateTime::now_utc().unix_timestamp_nanos()
     );
-    let entry = Entry::new("app.middo.desktop.tests", &name).unwrap();
-    assert!(matches!(entry.get_password(), Err(Error::NoEntry)));
-    entry.set_password("non-sensitive smoke check").unwrap();
-    let read = entry.get_password();
-    entry.delete_credential().unwrap();
-    assert_eq!(read.unwrap(), "non-sensitive smoke check");
-    assert!(matches!(entry.get_password(), Err(Error::NoEntry)));
+    let github = || Entry::new(&service, Provider::Github.entry_name()).unwrap();
+    let gitlab = || Entry::new(&service, Provider::Gitlab.entry_name()).unwrap();
+    assert!(matches!(github().get_password(), Err(Error::NoEntry)));
+    assert!(matches!(gitlab().get_password(), Err(Error::NoEntry)));
+    github().set_password("github smoke check").unwrap();
+    gitlab().set_password("legacy-example").unwrap();
+    let saved = serde_json::to_string(&GitlabCredential {
+        site: "https://git.company.test:8443/gitlab".into(),
+        token: "replacement-example".into(),
+    })
+    .unwrap();
+    gitlab().set_password(&saved).unwrap();
+    let replaced = gitlab().get_password();
+    gitlab().delete_credential().unwrap();
+    let retained = github().get_password();
+    github().delete_credential().unwrap();
+    let (site, token) = GitlabCredential::restore(replaced.unwrap()).unwrap();
+    assert_eq!(site.as_str(), "https://git.company.test:8443/gitlab");
+    assert_eq!(token, "replacement-example");
+    assert_eq!(retained.unwrap(), "github smoke check");
+    assert!(matches!(gitlab().get_password(), Err(Error::NoEntry)));
+    assert!(matches!(github().get_password(), Err(Error::NoEntry)));
 }

@@ -1,30 +1,9 @@
+use super::{client, Account, Discovery, Repository};
 use reqwest::{
     header::{HeaderMap, LINK, RETRY_AFTER},
     Client, StatusCode,
 };
-use serde::{Deserialize, Serialize};
-use std::time::Duration;
-
-#[derive(Deserialize, Serialize)]
-pub struct Account {
-    id: u64,
-    login: String,
-}
-
-#[derive(Deserialize, Serialize)]
-pub struct Repository {
-    id: u64,
-    full_name: String,
-    private: bool,
-    archived: bool,
-    description: Option<String>,
-}
-
-#[derive(Serialize)]
-pub struct Discovery {
-    account: Account,
-    repositories: Vec<Repository>,
-}
+use serde::Deserialize;
 
 fn failure(status: StatusCode, headers: &HeaderMap) -> &'static str {
     match status {
@@ -93,14 +72,6 @@ fn more(headers: &HeaderMap) -> bool {
         .any(|v| v.to_str().is_ok_and(|s| s.contains("rel=\"next\"")))
 }
 
-fn client() -> Result<Client, &'static str> {
-    Client::builder()
-        .user_agent(concat!(env!("APP_NAME"), "/", env!("CARGO_PKG_VERSION")))
-        .redirect(reqwest::redirect::Policy::none())
-        .timeout(Duration::from_secs(20))
-        .build()
-        .map_err(|_| "Cannot initialize HTTPS.")
-}
 pub async fn discover(token: &str) -> Result<Discovery, &'static str> {
     let client = client()?;
     let account = get(&client, token, "user")
@@ -125,13 +96,7 @@ pub async fn discover(token: &str) -> Result<Discovery, &'static str> {
                 .map_err(|_| "Cannot read the repository list.")?,
         );
         if !next {
-            repositories.sort_by_key(|r| r.id);
-            repositories.dedup_by_key(|r| r.id);
-            repositories.sort_by_cached_key(|r| r.full_name.to_lowercase());
-            return Ok(Discovery {
-                account,
-                repositories,
-            });
+            return Ok(Discovery::new(account, repositories));
         }
     }
     Err("Discovery exceeded 10,000 repositories. Limit the token to selected repositories.")
@@ -302,6 +267,7 @@ mod tests {
         let repositories: Vec<Repository> =
             serde_json::from_str(include_str!("../../tests/fixtures/repos.json")).unwrap();
         let out = serde_json::to_value(Discovery {
+            site: None,
             account,
             repositories,
         })
@@ -368,7 +334,7 @@ mod cache_tests {
     fn failed_initial_sync_does_not_establish_a_baseline() {
         tauri::async_runtime::block_on(async {
             let db = memory().await;
-            let id = add(&db, 817, "sample/tools").await.unwrap();
+            let id = add(&db, "github.com", 817, "sample/tools").await.unwrap();
             sqlx::query("CREATE TRIGGER fail BEFORE INSERT ON milestones BEGIN SELECT RAISE(ABORT,'test'); END").execute(&db).await.unwrap();
             assert!(save(&db, id, "sample/tools", &fixture(), 100, true, 0)
                 .await
@@ -393,7 +359,7 @@ mod cache_tests {
     fn empty_baseline_and_cache_rebuild_preserve_personal_state() {
         tauri::async_runtime::block_on(async {
             let db = memory().await;
-            let id = add(&db, 817, "sample/tools").await.unwrap();
+            let id = add(&db, "github.com", 817, "sample/tools").await.unwrap();
             save(
                 &db,
                 id,
@@ -460,8 +426,15 @@ mod cache_tests {
                 time::OffsetDateTime::now_utc().unix_timestamp_nanos()
             ));
             let db = open(&path).await.unwrap();
-            let id = add(&db, 817, "sample-dev/tools").await.unwrap();
-            assert_eq!(id, add(&db, 817, "sample-dev/renamed").await.unwrap());
+            let id = add(&db, "github.com", 817, "sample-dev/tools")
+                .await
+                .unwrap();
+            assert_eq!(
+                id,
+                add(&db, "github.com", 817, "sample-dev/renamed")
+                    .await
+                    .unwrap()
+            );
             assert!(projects(&db).await.unwrap()[0].refreshed.is_none());
             save(&db, id, "sample-dev/renamed", &fixture(), 100, true, 0)
                 .await

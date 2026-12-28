@@ -71,7 +71,7 @@ pub async fn choose_directory(
 ) -> Result<Option<Candidate>, &'static str> {
     *picker.0.lock().map_err(|_| INVALID)? = None;
     let (name, generation): (String, i64) =
-        sqlx::query_as("SELECT name,generation FROM projects WHERE id=? AND position IS NOT NULL")
+        sqlx::query_as("SELECT name,generation FROM projects WHERE id=? AND host='github.com' AND position IS NOT NULL")
             .bind(id)
             .fetch_optional(state.pool(&app).await?)
             .await
@@ -136,7 +136,7 @@ async fn store_link(
 ) -> Result<(), &'static str> {
     let id = selection.id;
     let name: String = sqlx::query_scalar(
-        "SELECT name FROM projects WHERE id=? AND position IS NOT NULL AND generation=?",
+        "SELECT name FROM projects WHERE id=? AND host='github.com' AND position IS NOT NULL AND generation=?",
     )
     .bind(id)
     .bind(selection.generation)
@@ -184,7 +184,7 @@ pub async fn open_directory(
     action: LocalAction,
 ) -> Result<(), &'static str> {
     let (path,remote,name):(String,String,String)=sqlx::query_as(
- "SELECT path,remote,name FROM directory_links JOIN projects ON project=id WHERE id=? AND position IS NOT NULL",
+ "SELECT path,remote,name FROM directory_links JOIN projects ON project=id WHERE id=? AND host='github.com' AND position IS NOT NULL",
  )
  .bind(id).fetch_optional(state.pool(&app).await?).await.map_err(|_|DB)?.ok_or(MISSING)?;
     tauri::async_runtime::spawn_blocking(move || {
@@ -286,7 +286,7 @@ mod tests {
             assert!(validate(&folder.path, "upstream", name).is_ok());
             let path = temp.path().join("settings.sqlite");
             let db = storage::open(&path).await.unwrap();
-            let id = storage::add(&db, 42, name).await.unwrap();
+            let id = storage::add(&db, "github.com", 42, name).await.unwrap();
             let selection = || Selection {
                 id,
                 generation: 0,

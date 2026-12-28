@@ -21,6 +21,7 @@ export type Project = {
 };
 export type Saved = {
   id: number;
+  host: string;
   remote_id: number;
   alias?: string | null;
   directory?: string | null;
@@ -29,6 +30,12 @@ export type Saved = {
   unread: number;
   refreshed: number | null;
 };
+export type Provider = "GitHub" | "GitLab";
+export function providerOf(host: string): Provider {
+  return host === "github.com" ? "GitHub" : "GitLab";
+}
+export type Selection = { host: string; remote: number; name: string };
+export type AddFailure = { project: Selection; message: string };
 type Snapshot = {
   milestones: { id: number; name: string; closed: boolean }[];
   issues: (Issue & {
@@ -60,9 +67,13 @@ export const workspace = {
     read: boolean;
   }) => invoke<void>("set_issue_read", action),
   list: () => invoke<Saved[]>("list_projects"),
-  add: (remote: number) => invoke<number>("add_project", { remote }),
+  add: (host: string, remote: number) =>
+    invoke<number>("add_project", { host, remote }),
   sync: (id: number, manual: boolean) =>
-    invoke<"synced" | "disconnected">("sync_project", { id, manual }),
+    invoke<"synced" | "disconnected" | "credentialsUnavailable">(
+      "sync_project",
+      { id, manual },
+    ),
   cached: async (id: number) => {
     const data = await invoke<Snapshot>("cached_project", { id });
     const names = new Map(data.milestones.map((m) => [m.id, m.name]));
