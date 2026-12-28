@@ -51,10 +51,6 @@ function Sidebar({ model }: { model: Model }) {
   }, []);
   return (
     <aside>
-      <div className="brand">
-        <img src="/mark.png" alt="" width="24" />
-        {APP_NAME}
-      </div>
       <div className="scroll">
         {saved.length > 0 && <h2>Projects</h2>}
         {saved.map((p) => (
@@ -101,7 +97,7 @@ function Sidebar({ model }: { model: Model }) {
               aria-pressed={p === current}
               onClick={() => select(p.repo)}
             >
-              <Icon className={"project" + index} />
+              <Icon />
               {p.name}
               {count > 0 && <small title="Unread issues">{count}</small>}
             </button>
@@ -415,7 +411,7 @@ function Workspace({
                           #{i.number}
                           {i.labels.length > 0 && (
                             <>
-                              <i className={i.id ? "" : i.labels[0].name} />
+                              <i />
                               <span className="truncate">
                                 {i.labels.map((l) => l.name).join(", ")}
                               </span>

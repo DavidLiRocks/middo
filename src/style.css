@@ -8,18 +8,15 @@
 }
 :root {
   color-scheme: light dark;
-  --paper: light-dark(#fff, #1c1d21);
-  --side: light-dark(#f4f5f8, #151619);
-  --list: light-dark(#fbfbfc, #191a1e);
-  --ink: light-dark(#20222a, #eeeef3);
-  --sub: light-dark(#646977, #a3a6b3);
-  --line: light-dark(#e5e6eb, #323339);
-  --hover: light-dark(#ebecf0, #292a30);
-  --accent: light-dark(#514fc4, #aaa6ff);
-  --selected: light-dark(#ebedfe, #30304b);
-  --green: light-dark(#188153, #53cc94);
-  --purple: light-dark(#8353c0, #c295ff);
-  --doc: light-dark(#383c46, #d0d1da);
+  --paper: light-dark(#ffffff, #191a1c);
+  --side: light-dark(#f7f7f8, #222326);
+  --ink: light-dark(#222326, #f7f7f8);
+  --sub: light-dark(#717278, #acadb3);
+  --line: light-dark(#e8e8ea, #37383d);
+  --selected: var(--line);
+  --hover: light-dark(#f0f0f2, #2c2d31);
+  --accent: light-dark(#007aff, #58a9ff);
+  accent-color: var(--accent);
   font: 13px/1.45 var(--font-sans);
   color: var(--ink);
   background: var(--paper);
@@ -51,7 +48,14 @@ aside {
   background: var(--side);
 }
 section {
-  background: var(--list);
+  background: var(--paper);
+}
+/* Increase secondary text contrast over gray surfaces. */
+aside,
+blockquote,
+button:hover,
+.issue[aria-current="true"] {
+  --sub: light-dark(#606166, #acadb3);
 }
 .scroll {
   overflow: auto;
@@ -74,7 +78,6 @@ svg {
   stroke-width: 1.8;
 }
 button,
-.brand,
 .bar,
 .search,
 footer,
@@ -104,13 +107,6 @@ button:focus-visible,
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
-.brand {
-  height: 60px;
-  padding-left: 10px;
-  font-weight: 680;
-  font-size: 17px;
-  letter-spacing: -0.5px;
-}
 aside h2 {
   font-size: 12px;
   color: var(--sub);
@@ -122,8 +118,9 @@ aside button {
   font-weight: 500;
   margin-bottom: 2px;
 }
-aside button[aria-pressed="true"] {
-  background: light-dark(#e4e6ec, #303139);
+aside button[aria-pressed="true"],
+.issue[aria-current="true"] {
+  background: var(--selected);
 }
 small,
 .muted,
@@ -138,15 +135,6 @@ footer,
 }
 aside small {
   margin-left: auto;
-}
-.project0 {
-  color: var(--accent);
-}
-.project1 {
-  color: var(--green);
-}
-.project2 {
-  color: light-dark(#bb5d1e, #ffac73);
 }
 footer {
   margin: 8px 0 0;
@@ -243,6 +231,9 @@ progress::-webkit-progress-bar {
 progress::-webkit-progress-value {
   background: var(--accent);
 }
+progress::-moz-progress-bar {
+  background: var(--accent);
+}
 .issue {
   width: 100%;
   text-align: left;
@@ -253,9 +244,6 @@ progress::-webkit-progress-value {
 }
 .issue > svg {
   margin-top: 2px;
-}
-.issue[aria-current="true"] {
-  background: var(--selected);
 }
 .issue small {
   margin-top: 5px;
@@ -269,7 +257,7 @@ progress::-webkit-progress-value {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: var(--dot, var(--accent));
+  background: currentColor;
   content: "";
 }
 .issue i {
@@ -277,28 +265,13 @@ progress::-webkit-progress-value {
 }
 .issue em {
   margin-top: 6px;
-  background: #5475ef;
+  background: var(--accent);
 }
 .open {
-  color: var(--green);
+  color: var(--ink);
 }
 .closed {
-  color: var(--purple);
-}
-.Bug {
-  --dot: #e46e68;
-}
-.Design {
-  --dot: #c579c9;
-}
-.Enhancement {
-  --dot: #698ae3;
-}
-.Infrastructure {
-  --dot: #d39b3b;
-}
-.Docs {
-  --dot: #40a897;
+  color: var(--sub);
 }
 .document {
   max-width: 760px;
@@ -324,8 +297,8 @@ h1 {
   width: 24px;
   height: 24px;
   border-radius: 50%;
-  background: var(--selected);
-  color: var(--accent);
+  background: var(--ink);
+  color: var(--paper);
 }
 .author span {
   font-weight: 400;
@@ -348,7 +321,7 @@ h1 {
 .markdown {
   font-size: 15px;
   line-height: 1.68;
-  color: var(--doc);
+  color: var(--ink);
   overflow-wrap: anywhere;
   margin-top: 22px;
 }
@@ -387,7 +360,7 @@ blockquote {
   border-left: 3px solid var(--accent);
   padding: 6px 16px;
   color: var(--sub);
-  background: var(--list);
+  background: var(--side);
 }
 .markdown blockquote p:last-child {
   margin: 0;
@@ -426,10 +399,10 @@ pre code {
   right: 5px;
 }
 .hljs-keyword {
-  color: var(--purple);
+  font-weight: 650;
 }
 .hljs-title {
-  color: var(--accent);
+  color: light-dark(#0061cc, #58a9ff);
 }
 .menu {
   background: var(--paper);
@@ -446,6 +419,7 @@ pre code {
 }
 .menu span {
   margin-left: auto;
+  color: var(--accent);
 }
 .empty {
   padding: 12px 28px;
@@ -465,7 +439,7 @@ pre code {
   border-radius: 10px;
 }
 .connection::backdrop {
-  background: #10122455;
+  background: light-dark(#22232655, #0009);
 }
 .connection header,
 .connection .actions,
@@ -492,7 +466,7 @@ pre code {
   width: 100%;
   display: block;
   margin-top: 7px;
-  background: var(--list);
+  background: var(--side);
   border: 1px solid var(--line);
   padding: 8px 10px;
   border-radius: 6px;
@@ -506,15 +480,18 @@ pre code {
   margin-top: 18px;
 }
 .connection .primary {
-  background: var(--accent);
+  background: var(--ink);
   color: var(--paper);
   padding: 7px 14px;
 }
 .connection .primary:focus-visible {
   outline-offset: 2px;
 }
-.connection [role="alert"] {
-  color: light-dark(#b1342d, #ffa59c);
+.connection [role="alert"],
+.projectSettings .danger,
+.syncError {
+  color: var(--ink);
+  font-weight: 600;
 }
 .connection ul {
   max-height: 36vh;
@@ -538,7 +515,6 @@ pre code {
 }
 .syncError {
   font-size: 12px;
-  color: light-dark(#ad3b26, #ffab96);
   padding: 6px 18px;
 }
 .meta {
@@ -551,7 +527,7 @@ pre code {
   opacity: 0.6;
 }
 .connection li button {
-  color: var(--accent);
+  font-weight: 600;
 }
 .document,
 .issue {
@@ -601,12 +577,9 @@ pre code {
   max-width: 100%;
   padding: 6px;
   margin-top: 6px;
-  background: var(--list);
+  background: var(--side);
   border: 1px solid var(--line);
   border-radius: 6px;
-}
-.projectSettings .danger {
-  color: light-dark(#b1342d, #ffa59c);
 }
 .projectSettings button:disabled {
   opacity: 0.45;

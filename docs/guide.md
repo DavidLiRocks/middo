@@ -1,5 +1,9 @@
 # Using Middo on desktop
 
+## Appearance
+
+Choose **Appearance** near the bottom of the sidebar to follow your system or use **Light** or **Dark**. Middo remembers your choice on this device. The gray highlight marks the selected project or issue. A blue outline shows keyboard focus, and a blue dot marks an unread issue.
+
 ## Discover GitHub repositories
 
 1. Create a [fine-grained PAT](https://github.com/settings/personal-access-tokens/new) with an expiration date. Select a resource owner and the repositories to browse. Grant **Issues — Read-only** and **Metadata — Read-only**. A metadata-only token supports discovery but may fail to sync. No write permissions are needed.
