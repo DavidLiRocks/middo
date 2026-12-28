@@ -26,13 +26,15 @@ Search matches titles, bodies and labels. A standalone issue number such as `#24
 
 ## Read your own repositories
 
-Install the [desktop prerequisites](CONTRIBUTING.md#desktop-setup). Stop the browser preview, then run the following from the same checkout.
+Use the release app for your existing projects. If building from source, see [desktop setup and signing](CONTRIBUTING.md#desktop-setup). `pnpm tauri dev` opens only sample projects, without connecting to providers or reading saved credentials.
+
+To test real sync in an **isolated development workspace**, stop the browser preview, [configure Apple Development signing on macOS](CONTRIBUTING.md#macos-signing), then run:
 
 ```sh
-pnpm tauri dev
+pnpm dev:live
 ```
 
-Open **GitHub** or **GitLab** in the sidebar. You can connect one account of each type:
+The development workspace starts empty. It never imports release credentials or projects. Open **GitHub** or **GitLab** in the sidebar. You can connect one account of each type:
 
 - **GitHub.com:** Use a fine-grained personal access token granting read-only **Issues** and **Metadata** access to selected repositories.
 - **GitLab:** Keep `https://gitlab.com` or enter the HTTPS address of your organization’s GitLab installation, then paste a personal access token from that site with `read_api`.

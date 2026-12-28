@@ -10,6 +10,8 @@ Project settings support local display names, persistent ordering and confirmed 
 
 **Credential access.** Projects share one in-memory credential per provider during an app session. A failed read pauses that provider until the user retries. A macOS desktop smoke test with simulated keyring and GitLab responses verified that two projects share the initial read, denial stops further reads and explicit retry restores sync.
 
+**Development isolation.** Desktop development defaults to samples. Explicit live development has separate credentials and storage. macOS smoke checks verified sample navigation without an open project database, a separate empty live development database, and refusal to launch the signed workflow without an identity. The signing commands have automated coverage with simulated identities. Signing with actual Apple certificates and checking Keychain authorization across rebuilds still require validation.
+
 **Phase 1 validation.** [macOS live-account checks](phase-1-validation.md) covered GitHub repository discovery, synchronization, reading, project management and local checkout actions. A separate macOS smoke test with synthetic GitLab responses covered selection, addition, issue and milestone display, manual refresh and unread persistence across restart. Remaining checks include GitHub fine-grained PAT restoration, GitLab sync and restoration with a live PAT, and native validation on Windows and Linux.
 
 **Phase 2.** Add safe issue and milestone mutations, drag between milestones, revision-aware review, a derived Review Inbox and copying issue context as Markdown.

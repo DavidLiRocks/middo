@@ -6,8 +6,8 @@ import { github } from "../src/lib/native";
 
 vi.mock(import("../src/lib/native"), async (importOriginal) => ({
   ...(await importOriginal()),
+  desktop: { available: () => true, info: vi.fn() },
   github: {
-    available: () => true,
     discover: vi.fn(),
     retryCredentials: vi.fn(),
     connect: vi.fn(),

@@ -1,5 +1,11 @@
 # Using Middo on desktop
 
+## Which workspace is open?
+
+The release app uses your original projects, cached issues, reading history and credentials. If you used an older development build, open the release app to see that workspace again. Nothing is copied or deleted when switching modes.
+
+**Samples only** means this build cannot connect to providers or open saved projects. A **Dev** suffix next to the platform identifies a separate development workspace; removing a token or project there does not remove it from the release app. See [desktop setup](../CONTRIBUTING.md#desktop-setup) for the launch commands.
+
 ## Appearance
 
 Choose **Appearance** near the bottom of the sidebar to follow your system or use **Light** or **Dark**. Middo remembers your choice on this device. The gray highlight marks the selected project or issue. A blue outline shows keyboard focus, and a blue dot marks an unread issue.
@@ -32,6 +38,8 @@ One GitLab site and account can stay connected alongside GitHub. Changing sites 
 Middo saves tokens only in the OS credential store. The first time it needs a saved connection after launch, your system may ask for permission. Middo reuses that token in memory for all projects on the same connection until you replace it, disconnect or quit. If you edit or remove a credential outside Middo, quit and reopen the app to pick up the change.
 
 If you decline or the credential store is unavailable, Middo pauses sync for that provider. You can still read cached issues. Choose **Retry** above the issue list or in the connection dialog when you’re ready to grant access. You do not need to paste the token again.
+
+On macOS, a new signing identity can cause Keychain to ask again, including the first time you switch from an ad hoc build to a signed one. Only grant access if you recognize the build and expected the request. The login keychain password belongs in the system dialog, never in Middo's token field.
 
 ## Add projects
 

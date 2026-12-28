@@ -30,7 +30,27 @@ Use Node.js 26, the pnpm version pinned in [package.json](package.json), stable 
 - **Windows** — Install MSVC build tools and WebView2.
 - **Linux** — Install WebKitGTK 4.1 and your distribution's Tauri development packages, D-Bus and OpenSSL development headers, and pkg-config. Credential storage requires an unlocked Secret Service provider.
 
-From the repository root, run `pnpm install --frozen-lockfile` and then `pnpm tauri dev`. Tauri starts Vite on port 1420. Stop any standalone preview first. The desktop sidebar should show a version and platform. “Browser preview” means you're running the web UI without native commands.
+From the repository root, run `pnpm install --frozen-lockfile` and then `pnpm tauri dev`. Tauri starts Vite on port 1420. Stop any standalone preview first. The desktop sidebar should show **Samples only**, a version and platform. No project database, provider connection or signing certificate is needed. “Browser preview” means you're running the web UI without native commands.
+
+For real sync, stop the sample session and run `pnpm dev:live` (macOS setup below). Check for **Dev** next to the platform before connecting a test account. Both provider entries and the SQLite database use `app.middo.desktop.dev`, separate from `app.middo.desktop` in release builds. Quit and run `pnpm tauri dev` to return to fixtures. To read existing projects, launch the release app. Do not copy credentials or databases between profiles.
+
+### macOS signing
+
+Use a Mac with the certificate **and its private key** installed. For local development, create an Apple Development certificate in Xcode under Settings → Accounts → Manage Certificates. For distribution, use a Developer ID Application certificate. Run `security find-identity -v -p codesigning` to find each identity's 40-character fingerprint. Set only the one needed in your local shell; never commit certificates, private keys or passwords.
+
+```sh
+export MIDDO_DEV_IDENTITY="<Apple Development fingerprint>"
+pnpm dev:live
+```
+
+The Cargo runner signs the actual executable as `app.middo.desktop.dev` after every Rust rebuild. It checks the Apple trust chain, identifier and pinned certificate before launching. Missing or mismatched identities stop the signed workflow. A new identity may require fresh Keychain approval. To verify continuity, run `codesign -d -r- --verbose=2 src-tauri/target/debug/middo` before and after a Rust change. Expect the same signing identity and designated requirement even if the code hash changes. With a test account, check that a previously authorized credential still works after rebuilding.
+
+```sh
+export MIDDO_RELEASE_IDENTITY="<Developer ID Application fingerprint>"
+pnpm build:mac
+```
+
+This signs and verifies the host release bundle (`src-tauri/target/release/bundle/macos/Middo.app` by default) using the local identity. Leave `APPLE_CERTIFICATE` unset. A signed app alone is not proof of notarization. Follow [Tauri's macOS signing guide](https://v2.tauri.app/distribute/sign/macos/) before distribution.
 
 ## Where to make changes
 
@@ -72,7 +92,7 @@ For credential changes, the optional `cargo test --locked native_round_trip -- -
 
 For native changes, launch the desktop app, check the version and platform, navigate sample issues by keyboard and exercise the changed path. Use a test repository for live checks. See the [macOS validation notes](docs/phase-1-validation.md) for scenarios and remaining gaps.
 
-For a macOS development bundle, run `pnpm tauri build --debug --bundles app` from the root. Look in `src-tauri/target/debug/bundle/macos`. Use `pnpm tauri build` for host release packaging. Signing and distribution remain separate.
+For a sample-only macOS development bundle, run `pnpm tauri build --debug --bundles app` from the root. Look in `src-tauri/target/debug/bundle/macos`. Use `pnpm build:mac` for a signed macOS release or `pnpm tauri build` for host packaging on Windows and Linux.
 
 ## Pull requests
 

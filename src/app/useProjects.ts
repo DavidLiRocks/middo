@@ -5,7 +5,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { github, gitlab, isCredentialError } from "../lib/native";
+import { desktop, github, gitlab, isCredentialError } from "../lib/native";
 import {
   workspace,
   providerOf,
@@ -36,11 +36,20 @@ export function useProjects() {
   const [paused, setPaused] = useState(new Set<string>());
   const [blocked, setBlocked] = useState(new Set<Provider>());
   const manual = useRef(new Set<number>());
+  const native = desktop.available();
+  const info = useQuery({
+    ...local,
+    queryKey: ["app_info"],
+    queryFn: desktop.info,
+    enabled: native,
+  });
+  const profile = info.data?.profile;
+  const live = profile === "liveDev" || profile === "release";
   const list = useQuery({
     ...local,
     queryKey: ["projects"],
     queryFn: workspace.list,
-    enabled: github.available(),
+    enabled: live,
   });
   const saved = list.data ?? [];
   const active =
@@ -198,6 +207,14 @@ export function useProjects() {
             ? "Updated " + new Date(active.refreshed * 1000).toLocaleString()
             : "Waiting for first sync";
   return {
+    samplesOnly: native && !live,
+    version: !native
+      ? "Browser preview"
+      : info.data
+        ? `v${info.data.version} · ${info.data.platform}${profile === "liveDev" ? " · Dev" : ""}`
+        : info.isError
+          ? "Desktop info unavailable"
+          : "Starting…",
     project,
     active,
     saved,
@@ -211,7 +228,7 @@ export function useProjects() {
     needsCredentials,
     connectionChanged,
     busy: needsCredentials ? retry.isPending : job?.isFetching,
-    loading: list.isFetching && !list.data,
+    loading: info.isLoading || (list.isFetching && !list.data),
     refresh: () => {
       if (needsCredentials && activeProvider) {
         if (!retry.isPending) retry.mutate(activeProvider);
