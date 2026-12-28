@@ -1,12 +1,15 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 export { productName as APP_NAME } from "../../src-tauri/tauri.conf.json";
 
-type AppInfo = { version: string; platform: string };
-export async function environment() {
-  if (!isTauri()) return "Browser preview";
-  const info = await invoke<AppInfo>("app_info");
-  return `v${info.version} · ${info.platform}`;
-}
+type AppInfo = {
+  version: string;
+  platform: string;
+  profile: "sample" | "liveDev" | "release";
+};
+export const desktop = {
+  available: isTauri,
+  info: () => invoke<AppInfo>("app_info"),
+};
 
 export type Discovery = {
   site?: string;
@@ -23,7 +26,6 @@ export type Discovery = {
 
 function connection(provider: "github" | "gitlab") {
   return {
-    available: isTauri,
     discover: () => invoke<Discovery | null>("provider_discover", { provider }),
     retryCredentials: () =>
       invoke<string | null>("retry_credentials", { provider }),

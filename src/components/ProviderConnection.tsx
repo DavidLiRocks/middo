@@ -11,6 +11,7 @@ import {
 } from "../lib/projects";
 import {
   APP_NAME,
+  desktop,
   github,
   gitlab,
   isCredentialError,
@@ -127,7 +128,7 @@ export function ProviderConnection(props: Props) {
     edit(false);
     setAddError("");
     const client = target === "GitLab" ? gitlab : github;
-    if (!client.available()) return;
+    if (!desktop.available()) return;
     hasSaved(true);
     setSite("");
     return run(
@@ -214,7 +215,7 @@ export function ProviderConnection(props: Props) {
               ))}
             </div>
           )}
-          {!api.available() ? (
+          {!desktop.available() ? (
             <p>
               Open {APP_NAME} on desktop to connect using your OS credential
               store.

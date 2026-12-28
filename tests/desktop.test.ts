@@ -1,0 +1,110 @@
+// @vitest-environment node
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { join, resolve } from "node:path";
+import { desktop } from "../scripts/desktop.mts";
+
+const { execute } = vi.hoisted(() => ({ execute: vi.fn() }));
+vi.mock("node:child_process", () => ({ execFileSync: execute }));
+const launch = vi.fn();
+const dev = "1".repeat(40);
+const release = "2".repeat(40);
+const identities = `  1) ${dev} "Apple Development: Example (EXAMPLE)"
+  2) ${release} "Developer ID Application: Example (EXAMPLE)"`;
+
+beforeEach(() => {
+  vi.stubGlobal(
+    "process",
+    Object.create(process, {
+      platform: { value: "darwin", configurable: true },
+      execve: { value: launch },
+      env: {
+        value: { MIDDO_DEV_IDENTITY: dev, MIDDO_RELEASE_IDENTITY: release },
+      },
+    }),
+  );
+  execute.mockImplementation((tool: string) => {
+    if (tool === "/usr/bin/security") return identities;
+    if (tool === "cargo") return JSON.stringify({ target_directory: "target" });
+  });
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.resetAllMocks();
+});
+
+it("passes the opt-in flag to the app without Apple tools on other platforms", () => {
+  Object.defineProperty(process, "platform", { value: "linux" });
+  desktop("live");
+  expect(execute).toHaveBeenCalledOnce();
+  expect(execute.mock.calls[0][1].slice(1)).toEqual([
+    "dev",
+    "--",
+    "--",
+    "--live-dev",
+  ]);
+  expect(() => desktop("release")).toThrow("requires a Mac");
+});
+
+it("refuses missing, ad hoc, unavailable and wrong-channel identities before launch", () => {
+  for (const value of ["", "-", "0".repeat(40), release]) {
+    process.env.MIDDO_DEV_IDENTITY = value;
+    expect(() => desktop("live")).toThrow(/MIDDO_DEV_IDENTITY/);
+  }
+  process.env.MIDDO_RELEASE_IDENTITY = dev;
+  expect(() => desktop("release")).toThrow(/MIDDO_RELEASE_IDENTITY/);
+  expect(
+    execute.mock.calls.every(([tool]) => tool === "/usr/bin/security"),
+  ).toBe(true);
+  expect(launch).not.toHaveBeenCalled();
+});
+
+it("runs the signing hook on each macOS development build and launches only after verification", () => {
+  desktop("live");
+  for (const arch of ["AARCH64", "X86_64"]) {
+    expect(process.env[`CARGO_TARGET_${arch}_APPLE_DARWIN_RUNNER`]).toBe(
+      "node ../scripts/desktop.mts run",
+    );
+  }
+  const path = resolve("custom target/debug/middo");
+  desktop("run", path);
+  const calls = execute.mock.calls.slice(-2);
+  expect(calls[0][1]).toEqual([
+    "--force",
+    "--sign",
+    dev,
+    "--identifier",
+    "app.middo.desktop.dev",
+    path,
+  ]);
+  expect(calls[1][1]).toContain("--verify");
+  expect(calls[1][1][3]).toContain(dev);
+  expect(launch).toHaveBeenCalledWith(path, [path, "--live-dev"]);
+  expect(execute).toHaveBeenCalledBefore(launch);
+});
+
+it("never launches if the signed executable fails verification", () => {
+  execute
+    .mockReturnValueOnce(identities)
+    .mockReturnValueOnce(undefined)
+    .mockImplementationOnce(() => {
+      throw new Error("invalid signature");
+    });
+  expect(() => desktop("run", "target/debug/middo")).toThrow(
+    "invalid signature",
+  );
+  expect(launch).not.toHaveBeenCalled();
+});
+
+it("pins the Developer ID for bundling and checks the final app", () => {
+  desktop("release");
+  expect(process.env.APPLE_SIGNING_IDENTITY).toBe(release);
+  const calls = execute.mock.calls.slice(-2);
+  expect(calls[0][1].slice(1)).toEqual(["build", "--bundles", "app"]);
+  expect(calls[1][1]).toEqual([
+    "--verify",
+    "--strict",
+    "-R",
+    `=anchor apple generic and identifier "app.middo.desktop" and certificate leaf = H"${release}"`,
+    join("target", "release/bundle/macos/Middo.app"),
+  ]);
+});

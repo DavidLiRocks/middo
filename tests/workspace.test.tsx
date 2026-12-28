@@ -107,9 +107,56 @@ it("keeps embedded HTML, links and remote images inert", () => {
   expect(screen.getByText("private")).toBeTruthy();
 });
 
-import { github, gitlab } from "../src/lib/native";
+import { desktop, github, gitlab } from "../src/lib/native";
 import { workspace, type Saved } from "../src/lib/projects";
 import { waitFor } from "@testing-library/react";
+
+function mockDesktop(profile: "sample" | "liveDev" | "release" = "release") {
+  vi.spyOn(desktop, "available").mockReturnValue(true);
+  return vi.spyOn(desktop, "info").mockResolvedValue({
+    version: "0.1.0",
+    platform: "macos",
+    profile,
+  });
+}
+
+it("opens only fixtures in desktop sample mode and keeps keyboard navigation", async () => {
+  const user = userEvent.setup();
+  mockDesktop("sample");
+  const list = vi.spyOn(workspace, "list").mockResolvedValue([]);
+  render(<App />);
+  expect(list).not.toHaveBeenCalled();
+  await screen.findByText("v0.1.0 · macos");
+  expect(screen.getByText("Samples only")).toBeTruthy();
+  for (const name of ["GitHub", "GitLab", "Add project"]) {
+    expect(screen.queryByRole("button", { name })).toBeNull();
+  }
+  await user.keyboard("{ArrowDown}");
+  expect(screen.getByRole("heading", { level: 1 }).textContent).toMatch(
+    /pending changes/,
+  );
+  window.dispatchEvent(new Event("focus"));
+  expect(list).not.toHaveBeenCalled();
+});
+
+it("keeps the workspace closed if native metadata fails", async () => {
+  mockDesktop().mockRejectedValue(new Error("Unavailable"));
+  const list = vi.spyOn(workspace, "list").mockResolvedValue([]);
+  render(<App />);
+  await screen.findByText("Desktop info unavailable");
+  expect(screen.queryByRole("button", { name: "Add project" })).toBeNull();
+  expect(list).not.toHaveBeenCalled();
+});
+
+it("waits for explicit live development before opening its workspace", async () => {
+  mockDesktop("liveDev");
+  const list = vi.spyOn(workspace, "list").mockResolvedValue([]);
+  render(<App />);
+  expect(list).not.toHaveBeenCalled();
+  await screen.findByText("v0.1.0 · macos · Dev");
+  expect(screen.getByRole("button", { name: "GitLab" })).toBeTruthy();
+  expect(list).toHaveBeenCalledOnce();
+});
 
 it("adds a discovered repository, keeps cached issues through a failed refresh and preserves selection", async () => {
   const user = userEvent.setup();
@@ -121,7 +168,7 @@ it("adds a discovered repository, keeps cached issues through a failed refresh a
     refreshed: 1700000000,
     unread: 0,
   };
-  vi.spyOn(github, "available").mockReturnValue(true);
+  mockDesktop();
   vi.spyOn(github, "discover").mockResolvedValue({
     account: { id: 1, login: "sample" },
     repositories: [
@@ -189,7 +236,7 @@ it("adds a discovered repository, keeps cached issues through a failed refresh a
 
 it("updates the reader, list and project count from local read state", async () => {
   const user = userEvent.setup();
-  vi.spyOn(github, "available").mockReturnValue(true);
+  mockDesktop();
   let unread = true;
   vi.spyOn(workspace, "list").mockImplementation(async () => [
     {
@@ -243,7 +290,7 @@ it("updates the reader, list and project count from local read state", async () 
 
 it("keeps the reader selected through organization and confirms removal before switching", async () => {
   const user = userEvent.setup();
-  vi.spyOn(github, "available").mockReturnValue(true);
+  mockDesktop();
   const first = {
     id: 1,
     host: "github.com",
@@ -293,7 +340,7 @@ it("keeps the reader selected through organization and confirms removal before s
 
 it("links only a chosen matching remote, opens it by project ID and unlinks locally", async () => {
   const user = userEvent.setup();
-  vi.spyOn(github, "available").mockReturnValue(true);
+  mockDesktop();
   let directory: string | null = null;
   vi.spyOn(workspace, "list").mockImplementation(async () => [
     {
@@ -348,7 +395,7 @@ it("links only a chosen matching remote, opens it by project ID and unlinks loca
 
 it("treats a standalone #number as an exact lookup even when other issues mention it", async () => {
   const user = userEvent.setup();
-  vi.spyOn(github, "available").mockReturnValue(true);
+  mockDesktop();
   vi.spyOn(workspace, "list").mockResolvedValue([
     {
       id: 1,
@@ -399,7 +446,7 @@ it("treats a standalone #number as an exact lookup even when other issues mentio
 
 it("pauses refresh after disconnect and refreshes the cached workspace on reconnect", async () => {
   const user = userEvent.setup();
-  vi.spyOn(github, "available").mockReturnValue(true);
+  mockDesktop();
   const result = { account: { login: "sample", id: 5 }, repositories: [] };
   vi.spyOn(github, "discover").mockResolvedValue(result);
   vi.spyOn(github, "disconnect").mockResolvedValue();
@@ -438,9 +485,8 @@ it("pauses refresh after disconnect and refreshes the cached workspace on reconn
 
 it("keeps the selected GitHub project and its refresh active through GitLab changes", async () => {
   const user = userEvent.setup();
-  vi.spyOn(github, "available").mockReturnValue(true);
+  mockDesktop();
   const disconnect = vi.spyOn(github, "disconnect").mockResolvedValue();
-  vi.spyOn(gitlab, "available").mockReturnValue(true);
   vi.spyOn(gitlab, "discover").mockResolvedValue({
     site: "https://work.test/gitlab",
     account: { id: 2, login: "old" },
@@ -498,7 +544,7 @@ const site = "https://work.test:8443/engineering";
 it("pauses a denied provider across focus changes and retries only the saved site", async () => {
   vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
   const user = userEvent.setup();
-  vi.spyOn(github, "available").mockReturnValue(true);
+  mockDesktop();
   const retry = vi
     .spyOn(gitlab, "retryCredentials")
     .mockRejectedValueOnce({ credentials: "Access denied." })
@@ -579,9 +625,8 @@ const catalog = {
 it("adds only the chosen GitLab projects from 296 results and opens the first selection", async () => {
   const user = userEvent.setup();
   const saved: Saved[] = [];
-  vi.spyOn(github, "available").mockReturnValue(true);
+  mockDesktop();
   vi.spyOn(github, "discover").mockResolvedValue(null);
-  vi.spyOn(gitlab, "available").mockReturnValue(true);
   vi.spyOn(gitlab, "discover").mockResolvedValue(catalog);
   vi.spyOn(workspace, "list").mockImplementation(async () => [...saved]);
   const add = vi
@@ -614,7 +659,7 @@ it("adds only the chosen GitLab projects from 296 results and opens the first se
     milestones: [{ id: 42, name: "Launch", closed: false }],
   }));
   render(<App />);
-  const trigger = screen.getByRole("button", { name: "Add project" });
+  const trigger = await screen.findByRole("button", { name: "Add project" });
   await user.click(trigger);
   const dialog = within(screen.getByRole("dialog"));
   await user.click(dialog.getByRole("button", { name: "GitLab" }));
@@ -668,8 +713,7 @@ it("adds only the chosen GitLab projects from 296 results and opens the first se
 
 it("pauses only the disconnected site and resumes cached projects when that site is restored", async () => {
   const user = userEvent.setup();
-  vi.spyOn(github, "available").mockReturnValue(true);
-  vi.spyOn(gitlab, "available").mockReturnValue(true);
+  mockDesktop();
   vi.spyOn(gitlab, "discover").mockResolvedValue(catalog);
   const other = "https://work.test:8443/another";
   vi.spyOn(gitlab, "connect").mockResolvedValue({
@@ -734,8 +778,7 @@ it("distinguishes identical remote IDs, keeps successful additions and retries o
       unread: 0,
     },
   ];
-  vi.spyOn(github, "available").mockReturnValue(true);
-  vi.spyOn(gitlab, "available").mockReturnValue(true);
+  mockDesktop();
   vi.spyOn(gitlab, "discover").mockResolvedValue({
     ...catalog,
     repositories: catalog.repositories.slice(0, 2),

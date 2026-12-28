@@ -45,8 +45,9 @@ impl Provider {
         self,
         action: impl FnOnce(Entry) -> keyring::Result<T> + Send + 'static,
     ) -> Result<T, &'static str> {
+        let service = crate::PROFILE.namespace().ok_or(STORAGE)?;
         tauri::async_runtime::spawn_blocking(move || {
-            let entry = Entry::new("app.middo.desktop", self.entry_name())?;
+            let entry = Entry::new(service, self.entry_name())?;
             action(entry)
         })
         .await

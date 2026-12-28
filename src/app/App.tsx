@@ -36,7 +36,7 @@ import { useReading } from "./useReading";
 import { useProjects } from "./useProjects";
 import { Choice } from "../components/Menu";
 import { Reader, Status } from "../components/Reader";
-import { APP_NAME, environment } from "../lib/native";
+import { APP_NAME } from "../lib/native";
 import { usePreferences } from "./preferences";
 
 type Model = ReturnType<typeof useProjects>;
@@ -77,12 +77,6 @@ function Sidebar({ model }: { model: Model }) {
   useEffect(() => {
     if (index < 0) manage(undefined);
   }, [index]);
-  const [version, set] = useState("Starting…");
-  useEffect(() => {
-    environment()
-      .then(set)
-      .catch(() => set("Desktop info unavailable"));
-  }, []);
   return (
     <aside>
       <div className="scroll">
@@ -120,10 +114,12 @@ function Sidebar({ model }: { model: Model }) {
             close={() => manage(undefined)}
           />
         )}
-        <ProviderConnection
-          {...controls}
-          preferred={active && providerOf(active.host)}
-        />
+        {!model.samplesOnly && (
+          <ProviderConnection
+            {...controls}
+            preferred={active && providerOf(active.host)}
+          />
+        )}
         {saved.length ? (
           <h2>
             <button aria-expanded={samples} onClick={() => expand(!samples)}>
@@ -153,8 +149,12 @@ function Sidebar({ model }: { model: Model }) {
           })}
       </div>
       <div className="mt-auto" />
-      <ProviderConnection provider="GitHub" {...controls} />
-      <ProviderConnection provider="GitLab" {...controls} />
+      {!model.samplesOnly && (
+        <>
+          <ProviderConnection provider="GitHub" {...controls} />
+          <ProviderConnection provider="GitLab" {...controls} />
+        </>
+      )}
       <Choice
         label="Appearance"
         value={theme}
@@ -166,8 +166,12 @@ function Sidebar({ model }: { model: Model }) {
       </Choice>
       <footer>
         <Database />
-        {active ? "Local cache" : "Sample data"}
-        <span>{version}</span>
+        {model.samplesOnly
+          ? "Samples only"
+          : active
+            ? "Local cache"
+            : "Sample data"}
+        <span>{model.version}</span>
       </footer>
     </aside>
   );
