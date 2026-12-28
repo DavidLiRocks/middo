@@ -9,9 +9,13 @@ Middo is a quiet, keyboard-friendly desktop reader for people steering Git-hoste
 - Preserve original wording in quotations, error messages and test fixtures when accuracy matters.
 - Use the user's preferred language in conversation.
 
-## Branches
+## Issue and pull request workflow
 
-Name work branches by purpose, not by author or tool. Use `<type>/<short-description>`, for example `feat/graphite-theme`, `bug/search-focus`, `docs/setup` or `refactor/reader`. Never use `codex/`. Follow the [branch naming rules](CONTRIBUTING.md#branch-names) and check the branch name before pushing.
+1. Before implementation, find the matching GitHub issue or create one with clear acceptance criteria. Verify the issue number and title. If GitHub access or permission is missing, report the blocker instead of skipping the issue or PR.
+2. Create a focused branch from `main`. Use `<type>/<short-description>`, for example `feat/graphite-theme`, `bug/search-focus`, `docs/setup` or `refactor/reader`. Never use `codex/`. Check the [branch naming rules](CONTRIBUTING.md#branch-names) before pushing.
+3. Run the relevant checks, push the branch and open a PR against `main`. Link the issue with `Closes #N` only if the PR completes all acceptance criteria. Otherwise use `Refs #N` and list the remaining work.
+4. Merge through the PR only when authorized. Do not push directly to `main` unless explicitly requested.
+5. Verify the merge on `main` before closing the issue. Keep partial work open. Report the issue and PR links and their verified states.
 
 ## Implementation
 
