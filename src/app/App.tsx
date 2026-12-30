@@ -38,6 +38,7 @@ import { useReading } from "./useReading";
 import { useProjects } from "./useProjects";
 import { Choice } from "../components/Menu";
 import { Reader } from "../components/Reader";
+import { Activity } from "../components/Activity";
 import { IssueEditor } from "../components/IssueEditor";
 import { MilestoneManager } from "../components/MilestoneManager";
 import {
@@ -724,7 +725,14 @@ function Workspace({
             edit={connected ? () => setEditing(selected) : undefined}
             reading={reading}
             move={canMove ? () => setChoice({ issue: selected }) : undefined}
-          />
+          >
+            <Activity
+              issue={selected}
+              repo={project.repo}
+              project={model.active}
+              connected={connected}
+            />
+          </Reader>
         ) : (
           <div className="blank">
             <Milestone />

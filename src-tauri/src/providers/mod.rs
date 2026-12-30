@@ -2,6 +2,7 @@ use reqwest::Client;
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
+pub mod activity;
 pub mod github;
 pub mod gitlab;
 pub mod issues;

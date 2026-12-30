@@ -58,6 +58,10 @@ React uses dnd-kit for pointer dragging and a shared destination dialog for keyb
 
 `save_milestone` compares the displayed milestone fields to both cache and provider before sending a partial update. GitHub uses the current milestone number and UTC dates, GitLab the project milestone ID and calendar dates. Only project-scoped GitLab responses qualify for writes. Both paths require a matching refresh.
 
+## Issue activity
+
+`cached_activity` reads migration 0006's per-issue JSON. `refresh_activity` and `post_comment` share the project lock, displayed revision and provider identity checks. Rust combines paginated GitHub issue comments and events or reads GitLab notes, including system notes. It validates timestamps and unique keys, sorts chronologically and replaces the cache only after a complete load. Posting requires the returned comment ID to appear in the refreshed conversation. React renders comments through the reader's sanitized Markdown path and treats system text as plain text.
+
 ## Project settings and local checkouts
 
 Migration 0003 initializes sidebar positions from existing IDs. The projects module swaps adjacent positions in a SQLite write transaction. A nullable alias survives provider renames. Removal clears cache rows, sync metadata, alias, name and directory link and sets position to NULL. Retaining the stable identity keeps personal reading history available. Re-adding appends the repository and triggers a full refresh. A generation counter changes at removal, so a refresh or folder selection from an earlier membership cannot repopulate the project.

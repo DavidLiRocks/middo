@@ -43,6 +43,15 @@ pub struct Snapshot {
     pub milestones: Vec<Milestone>,
 }
 
+#[derive(Serialize, Deserialize)]
+pub struct Entry {
+    pub key: String,
+    pub created: String,
+    pub author: String,
+    pub body: String,
+    pub system: bool,
+}
+
 impl Issue {
     pub fn read_revision(&self) -> String {
         use sha2::{Digest, Sha256};

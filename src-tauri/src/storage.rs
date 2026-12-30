@@ -1,4 +1,4 @@
-use crate::domain::{CachedIssue, CachedProject, Issue, Snapshot};
+use crate::domain::{CachedIssue, CachedProject, Entry, Issue, Snapshot};
 use sqlx::{
     sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions},
     types::Json,
@@ -168,6 +168,34 @@ pub async fn cached(pool: &SqlitePool, id: i64) -> sqlx::Result<CachedProject> {
     Ok(CachedProject { issues, milestones })
 }
 
+pub async fn activity(
+    pool: &SqlitePool,
+    project: i64,
+    issue: i64,
+) -> sqlx::Result<Option<Vec<Entry>>> {
+    sqlx::query_scalar::<_, Json<Vec<Entry>>>(
+        "SELECT payload FROM issue_activity WHERE project=? AND issue=?",
+    )
+    .bind(project)
+    .bind(issue)
+    .fetch_optional(pool)
+    .await
+    .map(|rows| rows.map(|v| v.0))
+}
+
+pub async fn save_activity(
+    pool: &SqlitePool,
+    project: i64,
+    issue: i64,
+    entries: &[Entry],
+) -> sqlx::Result<()> {
+    if sqlx::query("INSERT OR REPLACE INTO issue_activity SELECT project,remote_id,? FROM issues WHERE project=? AND remote_id=?")
+        .bind(Json(entries)).bind(project).bind(issue).execute(pool).await?.rows_affected()!=1{
+        return Err(sqlx::Error::RowNotFound);
+    }
+    Ok(())
+}
+
 pub async fn order_issues(
     pool: &SqlitePool,
     project: i64,
@@ -249,6 +277,8 @@ pub async fn save(
     .execute(&mut *tx)
     .await?;
     if full {
+        sqlx::query("DELETE FROM issue_activity AS a WHERE project=? AND NOT EXISTS (SELECT 1 FROM issues i WHERE i.project=a.project AND i.remote_id=a.issue)")
+            .bind(id).execute(&mut *tx).await?;
         let first = sqlx::query("INSERT OR IGNORE INTO read_baselines VALUES(?)")
             .bind(id)
             .execute(&mut *tx)
@@ -292,6 +322,45 @@ pub async fn save(
     }
     sqlx::query("INSERT INTO sync_state VALUES(?,unixepoch(),?,?) ON CONFLICT(project) DO UPDATE SET refreshed=excluded.refreshed,cursor=excluded.cursor,full_at=CASE WHEN ? THEN excluded.full_at ELSE full_at END").bind(id).bind(started).bind(started).bind(full).execute(&mut *tx).await?;
     tx.commit().await
+}
+
+#[test]
+fn activity_survives_refresh_but_not_issue_removal() {
+    tauri::async_runtime::block_on(async {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("activity.db");
+        let db = open(&path).await.unwrap();
+        let id = add(&db, "github.com", 7, "org/maps").await.unwrap();
+        let mut data = Snapshot {
+            issues: vec![serde_json::from_value(serde_json::json!({
+                "id":9,"number":7,"title":"Issue","body":"","author":"a","closed":false,
+                "labels":[],"assignees":[],"created":"a","updated":"b","url":"test"
+            }))
+            .unwrap()],
+            milestones: vec![],
+        };
+        save(&db, id, "org/maps", &data, 1, true, 0).await.unwrap();
+        let rows = [Entry {
+            key: "n:1".into(),
+            created: "a".into(),
+            author: "a".into(),
+            body: "Hello".into(),
+            system: false,
+        }];
+        assert!(save_activity(&db, id, 8, &rows).await.is_err());
+        save_activity(&db, id, 9, &rows).await.unwrap();
+        save(&db, id, "org/maps", &data, 2, true, 0).await.unwrap();
+        db.close().await;
+        let db = open(&path).await.unwrap();
+        assert_eq!(
+            activity(&db, id, 9).await.unwrap().unwrap()[0].body,
+            "Hello"
+        );
+        assert!(!cached(&db, id).await.unwrap().issues[0].unread);
+        data.issues.clear();
+        save(&db, id, "org/maps", &data, 3, true, 0).await.unwrap();
+        assert!(activity(&db, id, 9).await.unwrap().is_none());
+    })
 }
 
 #[test]

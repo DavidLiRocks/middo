@@ -63,6 +63,8 @@ Use **+** to create an issue or the pencil beside an issue number to edit its ti
 
 Use **Manage milestones** to create, edit, close or reopen a release. GitLab group milestones stay read-only.
 
+Expand **Comments and activity** below an issue to read the discussion, add a comment or reply with a quote. Previously loaded discussions are available offline.
+
 **Local privacy.** Release and live development builds store each provider’s token separately in the OS keyring. Middo Local uses memory only for credentials. All three keep separate SQLite caches with plaintext issue content, including private issues. Disconnecting leaves cached projects readable.
 
 See the [desktop guide](docs/guide.md) for token setup, refresh, project removal and optional links to local checkouts.

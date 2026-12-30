@@ -64,6 +64,7 @@ pub(crate) async fn change(pool: &SqlitePool, id: i64, action: Change) -> Result
             if matches!(action, Change::Remove) {
                 // Keep the identity and read tables. Old refreshes cannot write to a re-added project.
                 let statements = [
+                    "DELETE FROM issue_activity WHERE project=?",
                     "DELETE FROM issues WHERE project=?",
                     "DELETE FROM milestones WHERE project=?",
                     "DELETE FROM sync_state WHERE project=?",

@@ -227,7 +227,13 @@ pub(super) async fn pages<T: serde::de::DeserializeOwned>(
 ) -> Result<Vec<T>, &'static str> {
     let mut rows = vec![];
     for page in 1..=1000 {
-        let response = get(client, token, &format!("{path}&per_page=100&page={page}")).await?;
+        let join = if path.contains('?') { '&' } else { '?' };
+        let response = get(
+            client,
+            token,
+            &format!("{path}{join}per_page=100&page={page}"),
+        )
+        .await?;
         for link in response.headers().get_all(LINK) {
             for part in link.to_str().map_err(|_| INVALID)?.split(',') {
                 if !["next", "prev", "first", "last"]

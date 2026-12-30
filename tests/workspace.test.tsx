@@ -276,6 +276,101 @@ it("shows inherited GitLab milestones without edit actions", async () => {
   expect(screen.queryByText("Save changes")).toBeNull();
 });
 
+it("quotes a sample comment and keeps replies separate from other issues", async () => {
+  const user = userEvent.setup();
+  const send = vi.spyOn(workspace, "comment");
+  render(<App />);
+  await user.click(screen.getByText("Comments and activity"));
+  expect(screen.getByText(/added this to/)).toBeTruthy();
+  const reply = screen.getByText("Reply");
+  reply.focus();
+  await user.keyboard("{Enter}");
+  const draft = screen.getByLabelText<HTMLTextAreaElement>("Comment");
+  expect(document.activeElement).toBe(draft);
+  expect(draft.value).toContain("> Maya Chen:");
+  await user.keyboard("Yes, on restart.");
+  await user.click(screen.getByText("Post comment"));
+  await screen.findByText("Yes, on restart.");
+  await waitFor(() => expect(document.activeElement).toBe(reply));
+  await user.keyboard("{ArrowDown}");
+  expect(screen.getByRole("heading", { level: 1 }).textContent).toContain(
+    "pending changes",
+  );
+  const activity = screen.getByText("Comments and activity");
+  activity.focus();
+  await user.keyboard("{Enter}");
+  expect(screen.getByText("No activity yet.")).toBeTruthy();
+  expect(document.activeElement).toBe(activity);
+  await user.keyboard("{ArrowUp}");
+  expect(screen.getByRole("heading", { level: 1 }).textContent).toContain(
+    "Resume uploads",
+  );
+  await user.click(screen.getByText("Comments and activity"));
+  expect(screen.getByText("Yes, on restart.")).toBeTruthy();
+  expect(send).not.toHaveBeenCalled();
+});
+
+it("keeps cached activity inert on failure and binds comments to the displayed revision", async () => {
+  mockDesktop();
+  const user = userEvent.setup();
+  vi.spyOn(workspace, "list").mockResolvedValue([
+    {
+      id: 1,
+      name: "org/maps",
+      host: "github.com",
+      remote_id: 817,
+      unread: 0,
+      refreshed: 1,
+    },
+  ]);
+  vi.spyOn(workspace, "cached").mockResolvedValue({
+    issues: [
+      {
+        ...projects[0].issues[0],
+        id: 92,
+        revision: "read:v1:test",
+        unread: false,
+        milestone_id: null,
+        milestone: undefined,
+      },
+    ],
+    milestones: [],
+  });
+  vi.spyOn(workspace, "sync").mockResolvedValue("synced");
+  vi.spyOn(workspace, "cachedActivity").mockResolvedValue([
+    {
+      author: "Alex",
+      key: "n:1",
+      body: "![hidden](https://example.test/test) [link](javascript:evil())",
+      system: false,
+      created: "2026-06-01",
+    },
+  ]);
+  const refresh = vi
+    .spyOn(workspace, "refreshActivity")
+    .mockRejectedValue("Network unavailable.");
+  const send = vi
+    .spyOn(workspace, "comment")
+    .mockRejectedValue("Change accepted. Check activity.");
+  render(<App />);
+  await screen.findByText("Comments and activity");
+  expect(refresh).not.toHaveBeenCalled();
+  await user.click(screen.getByText("Comments and activity"));
+  await screen.findByText(/Showing cached/);
+  expect(document.querySelector(".entry img,.entry a")).toBeNull();
+  await user.click(screen.getByText("Add comment"));
+  await user.type(screen.getByLabelText("Comment"), "A draft");
+  const post = screen.getByText<HTMLButtonElement>("Post comment");
+  await user.click(post);
+  await screen.findByText(/Change accepted/);
+  expect(send).toHaveBeenCalledWith(
+    { project: 1, issue: 92, revision: "read:v1:test" },
+    "A draft",
+  );
+  expect(post.disabled).toBe(true);
+  expect(screen.getByDisplayValue("A draft")).toBeTruthy();
+});
+
 function mockDesktop(
   profile: "sample" | "liveDev" | "local" | "release" = "release",
 ) {

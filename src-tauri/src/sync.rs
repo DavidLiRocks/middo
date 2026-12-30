@@ -1,8 +1,8 @@
 use crate::{
     connection::{Access, Provider},
-    domain::{CachedProject, Issue, Milestone, Snapshot},
+    domain::{CachedProject, Entry, Issue, Milestone, Snapshot},
     providers::{
-        github, gitlab,
+        activity, github, gitlab,
         issues::{Details, Repository},
         milestones, moves,
     },
@@ -421,6 +421,61 @@ pub async fn save_milestone(
         Ok(id)
     })
     .await
+}
+
+#[tauri::command]
+pub async fn cached_activity(
+    app: tauri::AppHandle,
+    state: State<'_, Workspace>,
+    project: i64,
+    issue: i64,
+) -> Result<Option<Vec<Entry>>, &'static str> {
+    storage::activity(state.pool(&app).await?, project, issue)
+        .await
+        .map_err(|_| DB)
+}
+
+#[derive(serde::Deserialize)]
+pub struct Displayed {
+    project: i64,
+    issue: i64,
+    revision: String,
+}
+
+async fn update_activity(
+    app: tauri::AppHandle,
+    state: State<'_, Workspace>,
+    target: Displayed,
+    body: Option<String>,
+) -> Result<Vec<Entry>, &'static str> {
+    with_repository(app, state, target.project, async move |op| {
+        let issue = op.displayed(target.issue, &target.revision)?;
+        let entries = op.repo.activity(issue, body.as_deref()).await?;
+        storage::save_activity(op.pool, op.project, issue.id, &entries)
+            .await
+            .map_err(|_| if body.is_some() { activity::CHECK } else { DB })?;
+        Ok(entries)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn refresh_activity(
+    app: tauri::AppHandle,
+    state: State<'_, Workspace>,
+    target: Displayed,
+) -> Result<Vec<Entry>, &'static str> {
+    update_activity(app, state, target, None).await
+}
+
+#[tauri::command]
+pub async fn post_comment(
+    app: tauri::AppHandle,
+    state: State<'_, Workspace>,
+    target: Displayed,
+    body: String,
+) -> Result<Vec<Entry>, &'static str> {
+    update_activity(app, state, target, Some(body)).await
 }
 
 #[tauri::command]

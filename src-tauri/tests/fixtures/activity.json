@@ -1,0 +1,38 @@
+{
+  "github": [
+    {
+      "id": 5,
+      "body": "Hello",
+      "user": { "login": "casey" },
+      "created_at": "2026-04-01T12:00:01Z"
+    }
+  ],
+  "events": [
+    {
+      "id": 5,
+      "event": "labeled",
+      "actor": { "login": "alex" },
+      "label": { "name": "design" },
+      "created_at": "2026-04-01T12:00:00Z"
+    }
+  ],
+  "gitlab": [
+    {
+      "id": 10,
+      "noteable_id": 910,
+      "system": false,
+      "body": "Hello",
+      "author": { "username": "casey" },
+      "created_at": "2026-04-01T11:00:00Z"
+    },
+    {
+      "id": 11,
+      "noteable_id": 910,
+      "system": true,
+      "body": "closed",
+      "author": { "username": "alex" },
+      "created_at": "2026-04-01T11:05:00Z"
+    },
+    { "id": 12, "internal": true, "body": "Internal example" }
+  ]
+}

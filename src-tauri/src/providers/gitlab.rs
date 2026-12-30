@@ -305,7 +305,7 @@ struct Release {
     state: String,
 }
 
-async fn pages<
+pub(super) async fn pages<
     T: serde::de::DeserializeOwned,
     F: Future<Output = Result<Response, &'static str>>,
 >(

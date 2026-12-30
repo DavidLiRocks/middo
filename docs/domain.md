@@ -11,6 +11,10 @@ Rust normalizes provider issues and milestones. SQLite separates project members
 - Cache remote issues by stable identity. Retain display number, title, body, execution state and reason, milestone, labels, assignees, author, timestamps and URL. Exclude pull requests. Labels retain provider identity, name and color. Milestones carry identity, title, description, state, due date and completion counts. No Milestone represents a missing association.
 - Device SyncState tracks progress, freshness, baseline completion and incremental cursors. Clearing cache must preserve projects and personal ReadState and ReviewState.
 
+## Issue activity
+
+An activity snapshot belongs to one project and stable issue ID. Each entry has a kind, provider key, timestamp, author and text. System entries are not reply targets. Comments and events are independent of content revisions and review. Keep the previous complete conversation on partial fetches. Removing an issue or project clears its cached activity.
+
 ## Milestone assignment
 
 Milestone management covers project-owned milestones only. Preserve identity and assignments on renames. Due dates use calendar days; compare GitHub days in UTC. Closed milestones may be reopened. Never infer issue state from milestone state or mutate inherited GitLab milestones.

@@ -64,6 +64,14 @@ export type Saved = {
   refreshed: number | null;
 };
 export type Provider = "GitHub" | "GitLab";
+export type Entry = {
+  key: string;
+  created: string;
+  author: string;
+  body: string;
+  system: boolean;
+};
+type Displayed = { project: number; issue: number; revision: string };
 export function providerOf(host: string): Provider {
   return host === "github.com" ? "GitHub" : "GitLab";
 }
@@ -86,6 +94,12 @@ export type ProjectChange =
   | { kind: "up" | "down" | "remove" | "unlink" }
   | { kind: "rename"; alias: string };
 export const workspace = {
+  cachedActivity: (project: number, issue: number) =>
+    invoke<Entry[] | null>("cached_activity", { project, issue }),
+  refreshActivity: (target: Displayed) =>
+    invoke<Entry[]>("refresh_activity", { target }),
+  comment: (target: Displayed, body: string) =>
+    invoke<Entry[]>("post_comment", { target, body }),
   saveMilestone: (
     project: number,
     displayed: Milestone | null,

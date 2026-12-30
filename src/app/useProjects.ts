@@ -113,6 +113,7 @@ export function useProjects() {
       );
       client.removeQueries({ queryKey: ["sync", saved[index].host, id] });
       client.removeQueries({ queryKey: ["cached", id] });
+      client.removeQueries({ queryKey: ["activity", id] });
     }
     await reload();
   }

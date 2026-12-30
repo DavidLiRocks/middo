@@ -28,6 +28,8 @@ Project settings support local display names, persistent ordering and confirmed 
 
 **Milestone management.** Create, edit, close and reopen project milestones. Inherited GitLab milestones remain read-only. Provider writes have synthetic coverage only.
 
+**Comments and activity.** Read cached timelines and post comments or quoted replies. Provider behavior has synthetic coverage; live posting remains unverified.
+
 **Phase 2.** Add revision-aware review, a derived Review Inbox and copying issue context as Markdown.
 
-**Later.** Consider starred project discovery, sidebar groups and pinning, more authentication methods, discussions, related issues, pull and merge requests, diffs, activity, mobile and optional personal data sync.
+**Later.** Consider starred project discovery, sidebar groups and pinning, more authentication methods, threaded discussions, related issues, pull and merge requests, diffs, mobile and optional personal data sync.

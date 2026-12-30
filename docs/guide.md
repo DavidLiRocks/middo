@@ -89,6 +89,12 @@ The first complete sync starts with existing issues read. Upgraded projects use 
 
 Select an issue by clicking or using the arrow keys and keep it visible in the focused window for one second to mark it read. Automatic previews and refreshes leave it alone. Use **Mark as read** or **Mark as unread** in the reader toolbar for immediate control. Both work offline and affect only this local workspace. Marking an issue unread keeps it unread until the next deliberate visit or manual action.
 
+## Comments and activity
+
+Expand **Comments and activity** below an issue for GitHub comments and events or GitLab comments and system notes. Use **Refresh activity** for a fresh copy. Loaded discussions remain in the unencrypted project cache, separate from read status. Internal and confidential GitLab notes are excluded.
+
+Choose **Add comment** or **Reply**. A reply is an editable Markdown quote in a new issue comment, not a nested thread. Check the project and issue number, then choose **Post comment**. GitLab lines starting with `/` are blocked to avoid quick actions. If delivery is uncertain, copy the draft and check activity before posting again. There is no offline send queue.
+
 ## Manage milestones
 
 Use **Manage milestones** above the list. Keep **New milestone** selected or choose an existing one. Enter a title, optional description and due date. For an existing milestone, check or clear **Closed**, then confirm with **Close milestone** or **Reopen milestone**. Neither action changes issue state. GitLab group milestones are visible but not editable here. Use a project account with milestone management rights. Changes to saved projects require a live connection and write access.

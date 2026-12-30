@@ -52,13 +52,33 @@ function Code({ children }: { children?: ReactNode }) {
     </div>
   );
 }
+export function RichText({ body }: { body: string }) {
+  return (
+    <div className="markdown">
+      <Markdown
+        remarkPlugins={[gfm]}
+        rehypePlugins={[sanitize, highlight]}
+        skipHtml
+        components={{
+          pre: Code,
+          img: ({ alt }) => <span>{alt}</span>,
+          a: ({ children }) => <span>{children}</span>,
+        }}
+      >
+        {body}
+      </Markdown>
+    </div>
+  );
+}
 export function Reader({
   issue: i,
+  children,
   reading,
   move,
   edit,
 }: {
   issue: Issue;
+  children?: ReactNode;
   reading?: { toggle?: () => void; pending: boolean; error?: string };
   move?: () => void;
   edit?: () => void;
@@ -140,20 +160,8 @@ export function Reader({
               </span>
             ))}
           </div>
-          <div className="markdown">
-            <Markdown
-              remarkPlugins={[gfm]}
-              rehypePlugins={[sanitize, highlight]}
-              skipHtml
-              components={{
-                pre: Code,
-                img: ({ alt }) => <span>{alt}</span>,
-                a: ({ children }) => <span>{children}</span>,
-              }}
-            >
-              {i.body}
-            </Markdown>
-          </div>
+          <RichText body={i.body} />
+          {children}
         </div>
       </div>
     </article>
