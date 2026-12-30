@@ -22,7 +22,20 @@ export type IssueDetails = {
   labels: string[];
   assignees: string[];
 };
-export type Milestone = { id?: number; name: string; closed?: boolean };
+export type Milestone = {
+  id?: number;
+  name: string;
+  closed?: boolean;
+  description?: string | null;
+  due?: string | null;
+  inherited?: boolean;
+};
+export type MilestoneDraft = {
+  name: string;
+  description: string;
+  due: string | null;
+  closed: boolean;
+};
 export type Created = Pick<
   Issue,
   "id" | "number" | "milestone_id" | "milestone"
@@ -57,7 +70,7 @@ export function providerOf(host: string): Provider {
 export type Selection = { host: string; remote: number; name: string };
 export type AddFailure = { project: Selection; message: string };
 type Snapshot = {
-  milestones: { id: number; name: string; closed: boolean }[];
+  milestones: (Milestone & { id: number; closed: boolean })[];
   issues: (Issue & {
     id: number;
     revision: string;
@@ -73,6 +86,11 @@ export type ProjectChange =
   | { kind: "up" | "down" | "remove" | "unlink" }
   | { kind: "rename"; alias: string };
 export const workspace = {
+  saveMilestone: (
+    project: number,
+    displayed: Milestone | null,
+    draft: MilestoneDraft,
+  ) => invoke<number>("save_milestone", { project, displayed, draft }),
   create: (project: number, details: IssueDetails, milestone: number | null) =>
     invoke<Created>("create_issue", { project, details, milestone }),
   edit: (

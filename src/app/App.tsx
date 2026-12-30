@@ -39,6 +39,7 @@ import { useProjects } from "./useProjects";
 import { Choice } from "../components/Menu";
 import { Reader } from "../components/Reader";
 import { IssueEditor } from "../components/IssueEditor";
+import { MilestoneManager } from "../components/MilestoneManager";
 import {
   DraggableIssue,
   DropGroup,
@@ -267,6 +268,12 @@ function Workspace({
   const [choice, setChoice] = useState<MoveChoice>();
   const [editing, setEditing] = useState<Issue | "new">();
   const newIssue = useRef<HTMLButtonElement>(null);
+  const manage = useRef<HTMLButtonElement>(null);
+  const [managing, setManaging] = useState(false);
+  function closeManager() {
+    setManaging(false);
+    requestAnimationFrame(() => manage.current?.focus());
+  }
   const [focusNumber, setFocusNumber] = useState<number>();
   const prefs = usePreferences();
   const mode = prefs.sorts[project.repo] ?? "Manual";
@@ -492,6 +499,14 @@ function Workspace({
             <span className="muted">{count}</span>
             <div className="ml-auto flex">
               <button
+                ref={manage}
+                aria-label="Manage milestones"
+                title="Manage milestones"
+                onClick={() => setManaging(true)}
+              >
+                <Milestone />
+              </button>
+              <button
                 ref={newIssue}
                 title="New issue"
                 aria-label="New issue"
@@ -646,6 +661,20 @@ function Workspace({
                 setFocusNumber(choice.issue.number);
               }}
               move={move}
+            />
+          )}
+          {managing && (
+            <MilestoneManager
+              project={model.active}
+              milestones={project.milestones}
+              connected={connected}
+              close={closeManager}
+              save={async (old, draft) => {
+                const key = await model.saveMilestone(old, draft);
+                if (!old || !draft.closed || old.name !== draft.name)
+                  prefs.fold(project.repo + "/" + key, false);
+                closeManager();
+              }}
             />
           )}
           {editing && (

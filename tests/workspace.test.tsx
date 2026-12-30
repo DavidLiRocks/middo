@@ -208,6 +208,74 @@ it("preserves the draft and blocks duplicate posts after an uncertain creation i
   expect(send).toHaveBeenCalledTimes(1);
 });
 
+it("manages sample releases without changing issue state or writing remotely", async () => {
+  const user = userEvent.setup();
+  const save = vi.spyOn(workspace, "saveMilestone");
+  render(<App />);
+  const button = screen.getByLabelText("Manage milestones");
+  button.focus();
+  await user.keyboard("{Enter}");
+  await user.type(screen.getByLabelText("Title"), "New cycle");
+  fireEvent.change(screen.getByLabelText("Due date"), {
+    target: { value: "2027-01-21" },
+  });
+  await user.click(screen.getByText("Create milestone"));
+  expect(screen.getByText("New cycle")).toBeTruthy();
+  await waitFor(() => expect(document.activeElement).toBe(button));
+  await user.click(button);
+  await user.selectOptions(
+    screen.getByLabelText("Choose milestone"),
+    projects[0].milestones[0].name,
+  );
+  await user.clear(screen.getByLabelText("Title"));
+  await user.type(screen.getByLabelText("Title"), "Renamed");
+  await user.click(screen.getByText("Save changes"));
+  expect(screen.getByLabelText("Move to milestone").textContent).toBe(
+    "Renamed",
+  );
+  for (const action of ["Close milestone", "Reopen milestone"]) {
+    await user.click(button);
+    await user.selectOptions(
+      screen.getByLabelText("Choose milestone"),
+      "Renamed",
+    );
+    await user.click(
+      within(screen.getByRole("dialog")).getByLabelText("Closed"),
+    );
+    await user.click(screen.getByText(action));
+  }
+  const group = screen.getByText("Renamed", { selector: ".groupTitle" });
+  expect(group.textContent).toContain("2/5");
+  expect(save).not.toHaveBeenCalled();
+});
+
+it("shows inherited GitLab milestones without edit actions", async () => {
+  mockDesktop();
+  const user = userEvent.setup();
+  vi.spyOn(workspace, "list").mockResolvedValue([
+    {
+      id: 1,
+      name: "org/maps",
+      host: "https://git.test",
+      remote_id: 817,
+      unread: 0,
+      refreshed: 1,
+    },
+  ]);
+  vi.spyOn(workspace, "cached").mockResolvedValue({
+    issues: [],
+    milestones: [{ id: 18, name: "Shared", closed: false, inherited: true }],
+  });
+  vi.spyOn(workspace, "sync").mockResolvedValue("synced");
+  render(<App />);
+  await screen.findByText("Shared");
+  await user.click(screen.getByLabelText("Manage milestones"));
+  await user.selectOptions(screen.getByLabelText("Choose milestone"), "18");
+  expect(screen.getByText(/Inherited milestones are read-only/)).toBeTruthy();
+  expect(screen.getByLabelText("Title").matches(":disabled")).toBe(true);
+  expect(screen.queryByText("Save changes")).toBeNull();
+});
+
 function mockDesktop(
   profile: "sample" | "liveDev" | "local" | "release" = "release",
 ) {

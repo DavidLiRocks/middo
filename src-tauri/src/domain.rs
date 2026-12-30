@@ -27,6 +27,8 @@ pub struct Label {
 #[derive(Serialize, Deserialize)]
 pub struct Milestone {
     pub id: i64,
+    #[serde(default)]
+    pub inherited: bool,
     pub name: String,
     pub closed: bool,
     pub description: Option<String>,

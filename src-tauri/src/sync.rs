@@ -1,10 +1,10 @@
 use crate::{
     connection::{Access, Provider},
-    domain::{CachedProject, Issue, Snapshot},
+    domain::{CachedProject, Issue, Milestone, Snapshot},
     providers::{
         github, gitlab,
         issues::{Details, Repository},
-        moves,
+        milestones, moves,
     },
     storage::{self, Project, DB},
 };
@@ -391,6 +391,34 @@ pub async fn create_issue(
             milestone_id: issue.milestone_id,
             partial: issue.milestone_id != milestone || !details.matches(issue),
         })
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn save_milestone(
+    app: tauri::AppHandle,
+    state: State<'_, Workspace>,
+    project: i64,
+    displayed: Option<Milestone>,
+    draft: milestones::Draft,
+) -> Result<i64, &'static str> {
+    with_repository(app, state, project, async move |op| {
+        let old = displayed
+            .as_ref()
+            .map(|m| milestones::current(&op.cache.milestones, m))
+            .transpose()?;
+        let id = op.repo.save_milestone(old, &draft).await?;
+        const CHECK: &str = "Change accepted. Refresh and check the milestone before trying again.";
+        let data = op.reconcile(CHECK).await?;
+        if !data
+            .milestones
+            .iter()
+            .any(|m| m.id == id && draft.matches(m))
+        {
+            return Err(CHECK);
+        }
+        Ok(id)
     })
     .await
 }

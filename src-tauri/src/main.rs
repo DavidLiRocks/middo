@@ -127,6 +127,7 @@ fn main() {
                 sync::move_issue,
                 sync::edit_issue,
                 sync::create_issue,
+                sync::save_milestone,
                 sync::sync_project,
                 connection::retry_credentials,
                 connection::provider_connect,

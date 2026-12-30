@@ -61,6 +61,8 @@ The first complete sync marks existing issues read. After that, new or changed i
 
 Use **+** to create an issue or the pencil beside an issue number to edit its title, Markdown, labels and assignees. Provider writes require explicit submission and permission. Use **Issues — Read and write** on GitHub or `api` on GitLab only if you need these features. Read-only tokens still work for browsing.
 
+Use **Manage milestones** to create, edit, close or reopen a release. GitLab group milestones stay read-only.
+
 **Local privacy.** Release and live development builds store each provider’s token separately in the OS keyring. Middo Local uses memory only for credentials. All three keep separate SQLite caches with plaintext issue content, including private issues. Disconnecting leaves cached projects readable.
 
 See the [desktop guide](docs/guide.md) for token setup, refresh, project removal and optional links to local checkouts.

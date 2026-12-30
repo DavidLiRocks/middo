@@ -26,6 +26,8 @@ Project settings support local display names, persistent ordering and confirmed 
 
 **Issue creation.** New issues open after reconciliation, including in empty projects. Both provider adapters have synthetic tests. Live creation remains unverified.
 
-**Phase 2.** Add milestone management, revision-aware review, a derived Review Inbox and copying issue context as Markdown.
+**Milestone management.** Create, edit, close and reopen project milestones. Inherited GitLab milestones remain read-only. Provider writes have synthetic coverage only.
+
+**Phase 2.** Add revision-aware review, a derived Review Inbox and copying issue context as Markdown.
 
 **Later.** Consider starred project discovery, sidebar groups and pinning, more authentication methods, discussions, related issues, pull and merge requests, diffs, activity, mobile and optional personal data sync.

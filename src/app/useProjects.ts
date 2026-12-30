@@ -18,6 +18,7 @@ import {
   type IssueDetails,
   type Created,
   type Milestone,
+  type MilestoneDraft,
 } from "../lib/projects";
 import { projects } from "../fixtures/projects";
 
@@ -291,6 +292,38 @@ export function useProjects() {
       workspace.create(project, details, target?.id ?? null),
     );
   }
+  async function saveMilestone(
+    displayed: Milestone | null,
+    draft: MilestoneDraft,
+  ) {
+    if (showSamples && project) {
+      if (
+        project.milestones.some(
+          (m) =>
+            m !== displayed &&
+            m.name.toLowerCase() === draft.name.toLowerCase(),
+        )
+      )
+        throw "Choose a different milestone title.";
+      sample((p) => ({
+        ...p,
+        milestones: displayed
+          ? p.milestones.map((m) => (m === displayed ? draft : m))
+          : [...p.milestones, draft],
+        issues: displayed
+          ? p.issues.map((i) =>
+              i.milestone === displayed.name
+                ? { ...i, milestone: draft.name }
+                : i,
+            )
+          : p.issues,
+      }));
+      return draft.name;
+    }
+    return write((project) =>
+      workspace.saveMilestone(project, displayed, draft),
+    );
+  }
   async function edit(issue: Issue, details: IssueDetails) {
     if (showSamples) {
       sample((p) => ({
@@ -388,6 +421,7 @@ export function useProjects() {
     add,
     move,
     create,
+    saveMilestone,
     edit,
     orderIssues,
     change,

@@ -56,6 +56,8 @@ React uses dnd-kit for pointer dragging and a shared destination dialog for keyb
 
 `create_issue` shares the locked repository operation and full refresh. Rust validates the target, translates GitHub milestone numbers and posts once. The reported ID and number must match a refreshed issue before React reveals its actual group.
 
+`save_milestone` compares the displayed milestone fields to both cache and provider before sending a partial update. GitHub uses the current milestone number and UTC dates, GitLab the project milestone ID and calendar dates. Only project-scoped GitLab responses qualify for writes. Both paths require a matching refresh.
+
 ## Project settings and local checkouts
 
 Migration 0003 initializes sidebar positions from existing IDs. The projects module swaps adjacent positions in a SQLite write transaction. A nullable alias survives provider renames. Removal clears cache rows, sync metadata, alias, name and directory link and sets position to NULL. Retaining the stable identity keeps personal reading history available. Re-adding appends the repository and triggers a full refresh. A generation counter changes at removal, so a refresh or folder selection from an earlier membership cannot repopulate the project.

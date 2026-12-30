@@ -89,6 +89,10 @@ The first complete sync starts with existing issues read. Upgraded projects use 
 
 Select an issue by clicking or using the arrow keys and keep it visible in the focused window for one second to mark it read. Automatic previews and refreshes leave it alone. Use **Mark as read** or **Mark as unread** in the reader toolbar for immediate control. Both work offline and affect only this local workspace. Marking an issue unread keeps it unread until the next deliberate visit or manual action.
 
+## Manage milestones
+
+Use **Manage milestones** above the list. Keep **New milestone** selected or choose an existing one. Enter a title, optional description and due date. For an existing milestone, check or clear **Closed**, then confirm with **Close milestone** or **Reopen milestone**. Neither action changes issue state. GitLab group milestones are visible but not editable here. Use a project account with milestone management rights. Changes to saved projects require a live connection and write access.
+
 ## Move an issue
 
 Drag an issue onto another group in the same project. Empty and collapsed milestones accept drops, including groups hidden by a search or filter. **No Milestone** removes the assignment. Press **Esc** to stop dragging. Alternatively, focus an issue and press **M**, or click its milestone in the reader, then choose a destination.

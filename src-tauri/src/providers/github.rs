@@ -208,6 +208,7 @@ fn normalize(
         }
         data.milestones.push(Milestone {
             id: m.id,
+            inherited: false,
             name: m.title,
             closed: m.state == "closed",
             description: m.description,

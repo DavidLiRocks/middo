@@ -297,6 +297,8 @@ struct Ticket {
 #[derive(Deserialize)]
 struct Release {
     id: i64,
+    project_id: Option<i64>,
+    group_id: Option<i64>,
     title: String,
     description: Option<String>,
     due_date: Option<String>,
@@ -401,6 +403,7 @@ fn normalize(
         }
         milestones.push(Milestone {
             id: m.id,
+            inherited: m.group_id.is_some() || m.project_id != Some(remote),
             name: m.title,
             closed: m.state == "closed",
             description: m.description,
@@ -521,6 +524,7 @@ mod tests {
             let first = &data.issues[0];
             assert_eq!((first.id, first.number), (910, 7));
             assert_eq!(first.milestone_id, Some(data.milestones[0].id));
+            assert!(data.milestones[0].inherited);
             assert_eq!(first.labels[0].id, 19);
             assert_eq!(first.assignees, ["max"]);
             assert_eq!(first.author, "sam");

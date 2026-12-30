@@ -5,6 +5,7 @@ use std::time::Duration;
 pub mod github;
 pub mod gitlab;
 pub mod issues;
+pub mod milestones;
 pub mod moves;
 
 #[derive(Deserialize, Serialize)]
