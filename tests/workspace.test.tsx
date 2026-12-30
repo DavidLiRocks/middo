@@ -31,7 +31,7 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
   vi.restoreAllMocks();
-  usePreferences.setState({ collapsed: {}, theme: "System" });
+  usePreferences.setState({ collapsed: {}, theme: "System", sorts: {} });
 });
 it("renders GFM and navigates issues and projects", async () => {
   const user = userEvent.setup();
@@ -172,6 +172,41 @@ it("orders each milestone by open state, latest update and descending issue numb
   ).toEqual([10, 9, 24, 7, 12]);
 });
 
+it("reorders in a milestone by pointer and keyboard and remembers the order across sort modes", async () => {
+  const user = userEvent.setup();
+  const write = vi.spyOn(workspace, "move");
+  render(<App />);
+  const row = screen.getByRole("button", { name: /Resume uploads/ });
+  const neighbor = screen.getByRole("button", { name: /Show pending changes/ });
+  const first = () => row.parentElement!.querySelector("button.issue");
+  vi.spyOn(neighbor, "getBoundingClientRect").mockReturnValue(
+    new DOMRect(0, 90, 300, 50),
+  );
+  vi.useFakeTimers();
+  dragIssue(row, neighbor, 130);
+  act(() => {
+    vi.advanceTimersByTime(60);
+  });
+  vi.useRealTimers();
+  await waitFor(() => expect(first()).toBe(neighbor));
+  expect(document.activeElement).toBe(row);
+  const change = async (name: string) => {
+    screen.getByLabelText("Sort issues").focus();
+    await user.keyboard("{Enter}");
+    await user.click(await screen.findByRole("menuitemradio", { name }));
+  };
+  for (const name of ["Number", "Created", "Updated"]) {
+    await change(name);
+    expect(first()).toBe(row);
+  }
+  await change("Manual");
+  expect(first()).toBe(neighbor);
+  row.focus();
+  await user.keyboard("{Alt>}{ArrowUp}{/Alt}");
+  await waitFor(() => expect(first()).toBe(row));
+  expect(write).not.toHaveBeenCalled();
+});
+
 function dragIssue(
   source: HTMLElement,
   target: HTMLElement,
@@ -184,7 +219,8 @@ function dragIssue(
   bounds(source, 30, 60);
   bounds(source.closest(".scroll")!, 0, 500);
   bounds(source.parentElement!, 0, 140);
-  bounds(target.parentElement!, 170, 60);
+  if (target.parentElement !== source.parentElement)
+    bounds(target.parentElement!, 170, 60);
   const point = {
     clientX: 50,
     clientY: 55,

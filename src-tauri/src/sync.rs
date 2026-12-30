@@ -97,6 +97,18 @@ pub async fn add_project(
 }
 
 #[tauri::command]
+pub async fn order_issues(
+    app: tauri::AppHandle,
+    state: State<'_, Workspace>,
+    project: i64,
+    milestone: Option<i64>,
+    closed: bool,
+    ids: Vec<i64>,
+) -> Result<(), &'static str> {
+    storage::order_issues(state.pool(&app).await?, project, milestone, closed, &ids).await
+}
+
+#[tauri::command]
 pub async fn cached_project(
     app: tauri::AppHandle,
     state: State<'_, Workspace>,
@@ -264,6 +276,7 @@ fn moves_require_the_displayed_revision_and_a_different_project_milestone() {
             issue: serde_json::from_value(json!({"id":910,"number":7,"title":"Issue","body":"","author":"a",
               "closed":false,"milestone_id":42,"labels":[],"assignees":[],"created":"a","updated":"b","url":"url"})).unwrap(),
             revision: "displayed".into(),
+            position: None,
             unread:false,
         }],
         milestones: vec![42,43].into_iter().map(|id| serde_json::from_value(json!({"id":id,"name":"Release","closed":true,"open_issues":0,"closed_issues":0})).unwrap()).collect(),

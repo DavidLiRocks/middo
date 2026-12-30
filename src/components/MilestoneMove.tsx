@@ -20,31 +20,43 @@ import { providerOf, type Issue, type Saved } from "../lib/projects";
 import { Status } from "./Reader";
 
 export type MoveChoice = { issue: Issue; destination?: string };
+type Insertion = { number: number; after: boolean };
 
 export function MilestoneDrag({
   list,
   dragging,
   setDragging,
   drop,
+  manual,
+  reorder,
   children,
 }: {
   list: RefObject<HTMLDivElement | null>;
   dragging?: Issue;
   setDragging: (issue?: Issue) => void;
   drop: (issue: Issue, destination: string) => void;
+  manual: boolean;
+  reorder: (issue: Issue, insertion: Insertion) => void;
   children: ReactNode;
 }) {
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
   );
   const source = useRef<Issue | undefined>(undefined);
-  const released = useRef<string | undefined>(undefined);
+  const released = useRef<string | Insertion | undefined>(undefined);
+  const marker = useRef<HTMLElement | null>(null);
+  function clearMarker() {
+    if (marker.current) delete marker.current.dataset.insert;
+    marker.current = null;
+  }
   useEffect(() => {
     // WebKit can deliver pointerup before the last drag-over render. Hit-test
     // the release itself, including clipping after the list auto-scrolls.
-    function release(e: PointerEvent) {
+    function hit(e: PointerEvent) {
       const container = list.current;
-      if (!source.current || !container || !e.isPrimary) return;
+      const issue = source.current;
+      if (!issue || !container || !e.isPrimary) return;
+      clearMarker();
       const contains = (node: Element) => {
         const { left, right, top, bottom } = node.getBoundingClientRect();
         return (
@@ -55,14 +67,37 @@ export function MilestoneDrag({
         );
       };
       if (contains(container)) {
-        released.current = [
-          ...container.querySelectorAll<HTMLElement>("[data-destination]"),
-        ].find(contains)?.dataset.destination;
+        const group = [
+          ...container.querySelectorAll<HTMLElement>("[data-group]"),
+        ].find(contains);
+        if (!group || group.dataset.destination)
+          return group?.dataset.destination;
+        if (!manual || !group.querySelector(`[data-number="${issue.number}"]`))
+          return;
+        const row = [
+          ...group.querySelectorAll<HTMLElement>(
+            `[data-closed="${issue.closed}"]`,
+          ),
+        ].find(contains);
+        if (!row || Number(row.dataset.number) === issue.number) return;
+        const bounds = row.getBoundingClientRect();
+        const after = e.clientY >= bounds.top + bounds.height / 2;
+        marker.current = row;
+        row.dataset.insert = after ? "after" : "before";
+        return { number: Number(row.dataset.number), after };
       }
     }
+    function release(e: PointerEvent) {
+      released.current = hit(e);
+    }
+    window.addEventListener("pointermove", hit, true);
     window.addEventListener("pointerup", release, true);
-    return () => window.removeEventListener("pointerup", release, true);
-  }, [list]);
+    return () => {
+      clearMarker();
+      window.removeEventListener("pointermove", hit, true);
+      window.removeEventListener("pointerup", release, true);
+    };
+  }, [list, manual]);
   return (
     <DndContext
       sensors={sensors}
@@ -79,14 +114,18 @@ export function MilestoneDrag({
         setDragging(source.current);
       }}
       onDragCancel={() => {
+        clearMarker();
         source.current = undefined;
         setDragging();
       }}
       onDragEnd={() => {
+        clearMarker();
         const issue = source.current;
         source.current = undefined;
         setDragging();
-        if (issue && released.current) drop(issue, released.current);
+        if (!issue || !released.current) return;
+        if (typeof released.current === "string") drop(issue, released.current);
+        else reorder(issue, released.current);
       }}
     >
       <div className="scroll" ref={list}>
@@ -119,6 +158,7 @@ export function DropGroup({
   return (
     <div
       ref={setNodeRef}
+      data-group={id}
       data-destination={disabled ? undefined : id}
       className={isOver && !disabled ? "dropTarget" : undefined}
     >
@@ -131,24 +171,33 @@ export function DraggableIssue({
   issue: i,
   selected,
   enabled,
+  manual,
   onClick,
 }: {
   issue: Issue;
   selected: boolean;
   enabled: boolean;
+  manual: boolean;
   onClick: () => void;
 }) {
   const { setNodeRef, listeners, isDragging } = useDraggable({
     id: i.id ?? i.number,
     data: { issue: i },
-    disabled: !enabled,
+    disabled: !enabled && !manual,
   });
   return (
     <button
       className="issue"
       ref={setNodeRef}
       {...listeners}
-      title={enabled ? "Drag to a milestone or press M" : undefined}
+      title={
+        manual
+          ? `Drag to reorder or use Option/Alt + ↑/↓${enabled ? " · M to move" : ""}`
+          : enabled
+            ? "Drag to a milestone or press M"
+            : undefined
+      }
+      data-closed={String(i.closed)}
       data-number={i.number}
       data-dragging={isDragging || undefined}
       aria-current={selected}

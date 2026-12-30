@@ -196,6 +196,36 @@ export function useProjects() {
     : showSamples
       ? (samples.find((p) => p.repo === selected) ?? samples[0])
       : undefined;
+  async function orderIssues(rows: Issue[]) {
+    if (active) {
+      await workspace.order(
+        active.id,
+        rows[0].milestone_id ?? null,
+        rows[0].closed,
+        rows.map((i) => i.id!),
+      );
+      await client.invalidateQueries(
+        { queryKey: ["cached", active.id] },
+        { throwOnError: true },
+      );
+    } else if (showSamples && project) {
+      const positions = new Map(rows.map((i, index) => [i.number, index]));
+      setSamples((old) =>
+        old.map((p) =>
+          p.repo !== project.repo
+            ? p
+            : {
+                ...p,
+                issues: p.issues.map((i) =>
+                  positions.has(i.number)
+                    ? { ...i, position: positions.get(i.number) }
+                    : i,
+                ),
+              },
+        ),
+      );
+    }
+  }
   async function move(
     issue: Issue,
     target: Project["milestones"][number] | null,
@@ -209,7 +239,7 @@ export function useProjects() {
                 ...p,
                 issues: p.issues.map((i) =>
                   i.number === issue.number
-                    ? { ...i, milestone: target?.name }
+                    ? { ...i, milestone: target?.name, position: undefined }
                     : i,
                 ),
               },
@@ -289,6 +319,7 @@ export function useProjects() {
     select,
     add,
     move,
+    orderIssues,
     change,
     link,
     error,

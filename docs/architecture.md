@@ -44,6 +44,8 @@ Rust excludes concurrent sync for the same project and caps network jobs at two.
 
 ## Moving issues between milestones
 
+Same-group sorting is independent of remote moves. React retains each project's sort mode as a layout preference. `order_issues` validates the complete permutation of one milestone and state under a SQLite write lock, including rows hidden by filters. Migration 0005 stores stable IDs and positions outside the replaceable cache. Sync drops positions for removed or regrouped issues. No provider access is needed.
+
 React uses dnd-kit for pointer dragging and a shared destination dialog for keyboard and reader actions. Sample moves change session state only. For real projects, confirmation invokes `move_issue` with the saved project ID, stable issue ID, displayed revision and destination. Refresh, removal and moves share a per-project lock. Rust validates the cached assignment and destination, resolves the repository by ID and checks the current provider issue before writing. The remote read and write are separate requests, not an atomic compare-and-swap.
 
 `providers/moves.rs` resolves a GitHub milestone ID to its repository-local number and sends `milestone` (or `null`) via PATCH. GitLab requires an active token with `api` scope and uses the issue `iid` for PUT with `milestone_id` (or `0`). Both paths verify the returned assignment and check it again in a full snapshot before publishing. If the result is uncertain or the follow-up sync fails, keep the previous snapshot and ask the user to refresh. Never enqueue or automatically retry a mutation.

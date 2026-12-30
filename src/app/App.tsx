@@ -18,6 +18,7 @@ import {
   ChevronRight,
   Search,
   ListFilter,
+  ArrowDownWideNarrow,
   SunMoon,
   Database,
   PanelLeft,
@@ -175,10 +176,16 @@ function Sidebar({ model }: { model: Model }) {
   );
 }
 
-function order(a: Issue, b: Issue) {
+function order(a: Issue, b: Issue, mode: string) {
   return (
     Number(a.closed) - Number(b.closed) ||
-    b.updated.localeCompare(a.updated) ||
+    (mode === "Manual" &&
+      (a.position ?? Infinity) - (b.position ?? Infinity)) ||
+    (mode === "Created" &&
+      (b.created ?? b.updated).localeCompare(a.created ?? a.updated)) ||
+    (mode !== "Number" &&
+      mode !== "Created" &&
+      b.updated.localeCompare(a.updated)) ||
     b.number - a.number
   );
 }
@@ -258,6 +265,9 @@ function Workspace({
   const [choice, setChoice] = useState<MoveChoice>();
   const [focusNumber, setFocusNumber] = useState<number>();
   const prefs = usePreferences();
+  const mode = prefs.sorts[project.repo] ?? "Manual";
+  const [orderError, setOrderError] = useState("");
+  const ordering = useRef(false);
   const [filtered, setFiltered] = useState<Record<string, boolean>>({});
   const { collapsed, fold } =
     query || filter !== "All"
@@ -282,6 +292,7 @@ function Workspace({
       id,
       target: project.milestones[index] ?? null,
       items: [] as Issue[],
+      all: [] as Issue[],
       total: 0,
       done: 0,
       shut: collapsed[id] ?? (!term && filter === "All" && !!m.closed),
@@ -297,6 +308,7 @@ function Workspace({
         ? unassigned
         : (byMilestone.get(project.repo + "/" + key) ?? unassigned);
     group.total++;
+    group.all.push(issue);
     if (issue.closed) group.done++;
     if (filter !== "All" && issue.closed !== (filter === "Closed")) continue;
     if (exactNumber !== undefined) {
@@ -317,7 +329,7 @@ function Workspace({
   const displayed = groups.filter(
     (g) => dragging || g.items.length || (!term && filter === "All"),
   );
-  for (const group of displayed) group.items.sort(order);
+  for (const group of displayed) group.items.sort((a, b) => order(a, b, mode));
   const visible = groups.flatMap((g) => (g.shut ? [] : g.items));
   const selected =
     visible.find((i) => (i.id ?? i.number) === selection) ?? visible[0];
@@ -326,6 +338,39 @@ function Workspace({
       pick(selected.id ?? selected.number);
   }, [selected, selection]);
   const reading = useReading(model.active?.id, selected);
+  async function reorder(
+    issue: Issue,
+    { number, after }: { number: number; after: boolean },
+  ) {
+    if (mode !== "Manual" || ordering.current) return;
+    const group = groups.find((g) =>
+      g.items.some((i) => i.number === issue.number),
+    );
+    if (!group) return;
+    const rows = group.all
+      .filter((i) => i.closed === issue.closed)
+      .sort((a, b) => order(a, b, mode));
+    const from = rows.findIndex((i) => i.number === issue.number);
+    if (from < 0 || rows[from].revision !== issue.revision) return;
+    const [row] = rows.splice(from, 1);
+    const target = rows.findIndex((i) => i.number === number);
+    const insertion = target + Number(after);
+    if (target < 0 || insertion === from) return;
+    rows.splice(insertion, 0, row);
+    setOrderError("");
+    ordering.current = true;
+    try {
+      await model.orderIssues(rows);
+      pick(issue.id ?? issue.number);
+      setFocusNumber(issue.number);
+    } catch (e) {
+      setOrderError(
+        typeof e === "string" ? e : "Could not save the local order.",
+      );
+    } finally {
+      ordering.current = false;
+    }
+  }
   const canMove =
     project.milestones.length > 0 &&
     !model.checkingCli &&
@@ -368,6 +413,25 @@ function Workspace({
     function key(e: KeyboardEvent) {
       if (dragging || document.querySelector("[role=menu],dialog[open]"))
         return;
+      if (
+        mode === "Manual" &&
+        e.altKey &&
+        (e.key === "ArrowUp" || e.key === "ArrowDown") &&
+        e.target instanceof HTMLElement &&
+        e.target.dataset.number
+      ) {
+        e.preventDefault();
+        const number = Number(e.target.dataset.number);
+        const items =
+          groups.find((g) => g.items.some((i) => i.number === number))?.items ??
+          [];
+        const index = items.findIndex((i) => i.number === number);
+        const after = e.key === "ArrowDown";
+        const neighbor = items[index + (after ? 1 : -1)];
+        if (neighbor)
+          void reorder(items[index], { number: neighbor.number, after });
+        return;
+      }
       if (
         canMove &&
         selected &&
@@ -424,7 +488,15 @@ function Workspace({
             </button>
             <strong>Issues</strong>
             <span className="muted">{count}</span>
-            <div className="ml-auto">
+            <div className="ml-auto flex">
+              <Choice
+                label="Sort issues"
+                value={mode}
+                change={(v) => prefs.sort(project.repo, v)}
+                options={["Manual", "Updated", "Created", "Number"]}
+              >
+                <ArrowDownWideNarrow />
+              </Choice>
               <Choice
                 label="Filter issues"
                 value={filter}
@@ -464,6 +536,11 @@ function Workspace({
               </button>
             </div>
           )}
+          {orderError && (
+            <p role="alert" className="syncError">
+              {orderError}
+            </p>
+          )}
           {model.error && (
             <p role="alert" className="syncError">
               {model.error}
@@ -487,6 +564,8 @@ function Workspace({
             )}
           </label>
           <MilestoneDrag
+            manual={mode === "Manual"}
+            reorder={reorder}
             list={list}
             dragging={dragging}
             setDragging={setDragging}
@@ -507,8 +586,9 @@ function Workspace({
                 key={g.id}
                 id={g.id}
                 disabled={
-                  !!dragging &&
-                  g.items.some((i) => i.number === dragging.number)
+                  !canMove ||
+                  (!!dragging &&
+                    g.items.some((i) => i.number === dragging.number))
                 }
               >
                 <button
@@ -531,6 +611,7 @@ function Workspace({
                   g.items.map((i) => (
                     <DraggableIssue
                       issue={i}
+                      manual={mode === "Manual"}
                       enabled={canMove}
                       key={i.number}
                       selected={selected === i}

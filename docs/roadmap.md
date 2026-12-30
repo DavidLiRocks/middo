@@ -20,6 +20,8 @@ Project settings support local display names, persistent ordering and confirmed 
 
 **Milestone moves.** Drag an issue to another group in the same repository or use **M**. Saved projects require confirmation before updating GitHub or GitLab. macOS sample checks covered dragging into a collapsed group and keyboard cancellation. Automated tests cover provider requests and conflict handling. Live provider writes still need validation.
 
+**Personal ordering.** Drag within a group or use Option/Alt and arrow keys to set local priority. Updated, Created and Number modes keep manual positions intact.
+
 **Phase 2.** Add further issue and milestone edits, revision-aware review, a derived Review Inbox and copying issue context as Markdown.
 
 **Later.** Consider starred project discovery, sidebar groups and pinning, more authentication methods, discussions, related issues, pull and merge requests, diffs, activity, mobile and optional personal data sync.

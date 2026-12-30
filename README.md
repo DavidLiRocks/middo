@@ -36,7 +36,7 @@ Select **Atlas**, press `/` and type `#248`. You should see “Resume uploads af
 
 Search matches titles, bodies and labels. A standalone issue number such as `#248` selects an exact match.
 
-Drag an issue to another milestone or **No Milestone**. Sample changes last only for this session. Within each group, open issues come first, then closed issues. Each state sorts by latest update, then highest issue number.
+Drag an issue to another milestone or **No Milestone**. In **Manual** mode, drag within a group or use **Option/Alt + ↑/↓** to set a personal order. **Sort issues** also offers Updated, Created and Number. Open issues always come first. Sample changes last only for this session.
 
 ## Read your own repositories
 

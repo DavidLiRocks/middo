@@ -73,6 +73,7 @@ pub struct CachedIssue {
     pub issue: Issue,
     pub revision: String,
     pub unread: bool,
+    pub position: Option<i64>,
 }
 
 #[derive(Serialize)]

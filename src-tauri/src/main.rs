@@ -122,6 +122,7 @@ fn main() {
                 platform::open_directory,
                 sync::add_project,
                 sync::cached_project,
+                sync::order_issues,
                 sync::set_issue_read,
                 sync::move_issue,
                 sync::sync_project,

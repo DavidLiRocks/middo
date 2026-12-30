@@ -7,6 +7,8 @@ export type Issue = {
   author: string;
   labels: { name: string; color?: string }[];
   updated: string;
+  created?: string;
+  position?: number | null;
   closed: boolean;
   unread?: boolean;
   revision?: string;
@@ -53,6 +55,12 @@ export type ProjectChange =
   | { kind: "up" | "down" | "remove" | "unlink" }
   | { kind: "rename"; alias: string };
 export const workspace = {
+  order: (
+    project: number,
+    milestone: number | null,
+    closed: boolean,
+    ids: number[],
+  ) => invoke<void>("order_issues", { project, milestone, closed, ids }),
   move: (action: {
     project: number;
     issue: number;

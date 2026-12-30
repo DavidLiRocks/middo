@@ -13,7 +13,7 @@ Rust normalizes provider issues and milestones. SQLite separates project members
 
 ## Milestone assignment
 
-A move identifies one saved project, a stable issue ID, the displayed read revision and either a different milestone ID from that project or an explicit unassignment. A move never transfers an issue between repositories or sets a row position. Sort each group by open before closed, then descending update timestamp, then descending issue number.
+A move identifies one saved project, a stable issue ID, the displayed read revision and either a different milestone ID from that project or an explicit unassignment. A move never transfers an issue between repositories or sets a row position. Within a group, open always precedes closed. Manual positions are personal, scoped to project, milestone and state, and never affect reading revisions. Unranked rows follow ranked rows in descending update and issue number order.
 
 Require confirmation before a provider write. Reject stale revisions, missing targets, mismatched site credentials and unchanged assignments. Check the current remote issue against its cached identity, milestone and update timestamp before sending only the milestone change. A successful refresh publishes a new complete snapshot with the normal revision rules; it does not overwrite personal read history.
 

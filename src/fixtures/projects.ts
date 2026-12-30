@@ -18,6 +18,7 @@ function ticket(
     closed,
     unread,
     updated: "2026-06-" + String(day).padStart(2, "0"),
+    created: new Date(Date.UTC(2026, 4, 1, number)).toISOString(),
     author: ["Maya Chen", "Eli Brooks", "Ana Costa"][number % 3],
   };
 }

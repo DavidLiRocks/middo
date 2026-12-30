@@ -81,7 +81,9 @@ The macOS shortcuts use Finder, Terminal and Visual Studio Code. Windows targets
 
 ## Reading issues
 
-Within each milestone, including **No Milestone**, open issues precede closed ones. Each state shows the most recently updated issues first. When updates have the same timestamp, the higher issue number comes first. Read status does not affect the order.
+Within each milestone, including **No Milestone**, open issues precede closed ones. **Sort issues** switches between **Manual** (default), **Updated**, **Created** and **Number**. Automatic modes show newest or highest first. Ties use the higher issue number. Read status does not affect the order.
+
+Manual starts in update order. Drag onto the upper or lower half of a row in the same group and state, or focus a row and press **Option/Alt + ↑/↓**. The line shows where it will land. Saved projects remember positions locally, even offline or after switching sort modes. New arrivals follow ranked rows. Sample positions last for the session.
 
 The first complete sync starts with existing issues read. Upgraded projects use the last successfully cached snapshot as their baseline. New issues and changed revisions show a dot and contribute to the sidebar count, even when closed.
 
@@ -93,4 +95,4 @@ Drag an issue onto another group in the same project. Empty and collapsed milest
 
 For a saved project, check the repository, issue and destination, then choose **Move issue** to update GitHub or GitLab. **Cancel** leaves the issue unchanged. Your account and token must allow the change. Sample moves stay in memory and never contact a provider.
 
-After a successful move, Middo expands the destination and focuses the issue in its normal sort order. Dropping between rows does not set a manual position. If the issue changed, refresh before retrying. If Middo cannot confirm the result or reports that the provider accepted the change but refresh failed, refresh and check the assignment first. Middo keeps the previous complete snapshot and never queues offline edits.
+After a successful move, Middo expands the destination and focuses the issue in its normal sort order. A cross-group drop does not set a manual position. If the issue changed, refresh before retrying. If Middo cannot confirm the result or reports that the provider accepted the change but refresh failed, refresh and check the assignment first. Middo keeps the previous complete snapshot and never queues offline edits.

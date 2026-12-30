@@ -252,6 +252,12 @@ progress::-moz-progress-bar {
 .issue[data-dragging] {
   opacity: 0.45;
 }
+.issue[data-insert="before"] {
+  box-shadow: inset 0 2px var(--accent);
+}
+.issue[data-insert="after"] {
+  box-shadow: inset 0 -2px var(--accent);
+}
 .dropTarget,
 .issueGhost {
   border-radius: var(--radius-sm);
