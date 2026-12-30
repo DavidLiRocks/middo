@@ -59,7 +59,7 @@ Search by name or path, or paste a repository’s HTTPS URL. Check the projects 
 
 The first complete sync marks existing issues read. After that, new or changed issues get a dot. Select one and keep the window focused for a second to mark it read, or use the reader toolbar.
 
-Moving a real issue requires confirmation and permission to edit its milestone. Use **Issues — Read and write** on GitHub or `api` on GitLab only if you need this feature. Read-only tokens still work for browsing.
+Use the pencil beside an issue number to edit its title, Markdown, labels and assignees. Editing and moving real issues require explicit submission and permission. Use **Issues — Read and write** on GitHub or `api` on GitLab only if you need these features. Read-only tokens still work for browsing.
 
 **Local privacy.** Release and live development builds store each provider’s token separately in the OS keyring. Middo Local uses memory only for credentials. All three keep separate SQLite caches with plaintext issue content, including private issues. Disconnecting leaves cached projects readable.
 

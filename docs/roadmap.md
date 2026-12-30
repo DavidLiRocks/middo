@@ -22,6 +22,8 @@ Project settings support local display names, persistent ordering and confirmed 
 
 **Personal ordering.** Drag within a group or use Option/Alt and arrow keys to set local priority. Updated, Created and Number modes keep manual positions intact.
 
-**Phase 2.** Add further issue and milestone edits, revision-aware review, a derived Review Inbox and copying issue context as Markdown.
+**Issue editing.** The reader supports explicit edits to title, Markdown, labels and assignees. Provider writes have synthetic coverage; live editing remains unverified.
+
+**Phase 2.** Add issue creation, milestone management, revision-aware review, a derived Review Inbox and copying issue context as Markdown.
 
 **Later.** Consider starred project discovery, sidebar groups and pinning, more authentication methods, discussions, related issues, pull and merge requests, diffs, activity, mobile and optional personal data sync.

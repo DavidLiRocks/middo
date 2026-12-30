@@ -501,6 +501,19 @@ pre code {
   color: var(--ink);
   font-weight: 550;
 }
+.connection.editor {
+  width: min(660px, 92vw);
+}
+.editor label {
+  display: block;
+  margin-top: 12px;
+}
+.editor textarea {
+  resize: vertical;
+  line-height: 1.55;
+  min-height: 54px;
+}
+.connection textarea,
 .connection input:not([type="checkbox"]) {
   width: 100%;
   display: block;
@@ -511,6 +524,7 @@ pre code {
   border-radius: 6px;
   font-weight: 400;
 }
+.connection textarea:focus,
 .connection input:focus {
   outline: 1px solid var(--accent);
 }

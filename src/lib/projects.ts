@@ -5,6 +5,7 @@ export type Issue = {
   title: string;
   body: string;
   author: string;
+  assignees?: string[];
   labels: { name: string; color?: string }[];
   updated: string;
   created?: string;
@@ -14,6 +15,12 @@ export type Issue = {
   revision?: string;
   milestone?: string;
   milestone_id?: number | null;
+};
+export type IssueDetails = {
+  title: string;
+  body: string;
+  labels: string[];
+  assignees: string[];
 };
 export type Project = {
   name: string;
@@ -55,6 +62,12 @@ export type ProjectChange =
   | { kind: "up" | "down" | "remove" | "unlink" }
   | { kind: "rename"; alias: string };
 export const workspace = {
+  edit: (
+    project: number,
+    issue: number,
+    revision: string,
+    details: IssueDetails,
+  ) => invoke<void>("edit_issue", { project, issue, revision, details }),
   order: (
     project: number,
     milestone: number | null,

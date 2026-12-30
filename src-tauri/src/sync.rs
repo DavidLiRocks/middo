@@ -1,7 +1,11 @@
 use crate::{
     connection::{Access, Provider},
     domain::{CachedProject, Issue, Snapshot},
-    providers::{github, gitlab, moves},
+    providers::{
+        github, gitlab,
+        issues::{Details, Repository},
+        moves,
+    },
     storage::{self, Project, DB},
 };
 use sqlx::SqlitePool;
@@ -247,6 +251,58 @@ pub async fn move_issue(
     storage::save(pool, id, &name, &data, started, true, p.generation)
         .await
         .map_err(|_| REFRESH)
+}
+
+#[tauri::command]
+pub async fn edit_issue(
+    app: tauri::AppHandle,
+    state: State<'_, Workspace>,
+    project: i64,
+    issue: i64,
+    revision: String,
+    details: Details,
+) -> Result<(), &'static str> {
+    let _guard = state.lock_project(project).await?;
+    let _permit = NETWORK
+        .acquire()
+        .await
+        .map_err(|_| "Network unavailable.")?;
+    let pool = state.pool(&app).await?;
+    let p = storage::sync_target(pool, project)
+        .await
+        .map_err(|_| DB)?
+        .ok_or("Project not found.")?;
+    let session = Provider::for_host(&p.host).lock().read().await;
+    let access = session
+        .project_access(pool, &p.host)
+        .await?
+        .ok_or("Reconnect this project before editing.")?;
+    let cache = storage::cached(pool, project).await.map_err(|_| DB)?;
+    let current = cache
+        .issues
+        .iter()
+        .find(|i| i.issue.id == issue && i.revision == revision)
+        .ok_or("The issue changed. Refresh before editing.")?;
+    let name = access.repository(p.remote_id).await?;
+    let repo = Repository::new(access, p.remote_id, &name)?;
+    repo.edit(&current.issue, &details).await?;
+    let started = time::OffsetDateTime::now_utc().unix_timestamp();
+    const REFRESH: &str = "The provider accepted the request. Refresh and check the latest data.";
+    let data = access
+        .snapshot(p.remote_id, &name, None)
+        .await
+        .map_err(|_| REFRESH)?;
+    let confirmed = data
+        .issues
+        .iter()
+        .any(|i| i.id == issue && details.matches(i));
+    storage::save(pool, project, &name, &data, started, true, p.generation)
+        .await
+        .map_err(|_| REFRESH)?;
+    if !confirmed {
+        return Err("Some fields were not applied. Refresh and check write permissions.");
+    }
+    Ok(())
 }
 
 #[tauri::command]

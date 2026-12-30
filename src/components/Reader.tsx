@@ -2,7 +2,14 @@ import Markdown from "react-markdown";
 import gfm from "remark-gfm";
 import sanitize from "rehype-sanitize";
 import highlight from "rehype-highlight";
-import { CircleCheck, CircleDot, Milestone, Copy, Check } from "lucide-react";
+import {
+  CircleCheck,
+  CircleDot,
+  Milestone,
+  Copy,
+  Check,
+  Pencil,
+} from "lucide-react";
 import { useState, type ReactNode } from "react";
 import type { Issue } from "../lib/projects";
 export function Status({ closed }: { closed: boolean }) {
@@ -49,10 +56,12 @@ export function Reader({
   issue: i,
   reading,
   move,
+  edit,
 }: {
   issue: Issue;
   reading?: { toggle?: () => void; pending: boolean; error?: string };
   move?: () => void;
+  edit?: () => void;
 }) {
   return (
     <article>
@@ -62,6 +71,11 @@ export function Reader({
           {i.closed ? "Closed" : "Open"}
         </span>
         <span className="muted">/</span> Issue #{i.number}
+        {edit && (
+          <button title="Edit issue" aria-label="Edit issue" onClick={edit}>
+            <Pencil />
+          </button>
+        )}
         {reading?.toggle && (
           <button
             className="ml-auto"
@@ -118,6 +132,11 @@ export function Reader({
             {i.labels.map((l) => (
               <span key={l.name} className="tag">
                 {l.name}
+              </span>
+            ))}
+            {i.assignees?.map((a) => (
+              <span className="tag" key={"@" + a}>
+                @{a}
               </span>
             ))}
           </div>

@@ -96,3 +96,7 @@ Drag an issue onto another group in the same project. Empty and collapsed milest
 For a saved project, check the repository, issue and destination, then choose **Move issue** to update GitHub or GitLab. **Cancel** leaves the issue unchanged. Your account and token must allow the change. Sample moves stay in memory and never contact a provider.
 
 After a successful move, Middo expands the destination and focuses the issue in its normal sort order. A cross-group drop does not set a manual position. If the issue changed, refresh before retrying. If Middo cannot confirm the result or reports that the provider accepted the change but refresh failed, refresh and check the assignment first. Middo keeps the previous complete snapshot and never queues offline edits.
+
+## Edit an issue
+
+Choose the pencil beside the issue number. Edit the title, Markdown description, labels or assignees. Use one label or username per line. Clearing a list removes those assignments. Check the repository and choose **Save changes** to submit; **Cancel** or **Esc** discards the draft. Sample edits last only until quit. Saved projects require the same write access as milestone moves. If the provider reports a conflict or partial result, copy the draft before closing, refresh and check which fields changed.

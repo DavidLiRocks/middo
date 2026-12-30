@@ -52,6 +52,8 @@ React uses dnd-kit for pointer dragging and a shared destination dialog for keyb
 
 ## Project settings and local checkouts
 
+`edit_issue` uses the project lock and connection checks used for milestone moves. `providers/issues.rs` builds a partial GitHub PATCH or GitLab PUT. GitLab assignees resolve by exact username, and description edits include the provider lock version when supplied. A successful response must identify the same issue. The full refresh verifies all requested fields and publishes actual provider state, even when a field was ignored.
+
 Migration 0003 initializes sidebar positions from existing IDs. The projects module swaps adjacent positions in a SQLite write transaction. A nullable alias survives provider renames. Removal clears cache rows, sync metadata, alias, name and directory link and sets position to NULL. Retaining the stable identity keeps personal reading history available. Re-adding appends the repository and triggers a full refresh. A generation counter changes at removal, so a refresh or folder selection from an earlier membership cannot repopulate the project.
 
 The platform module opens a native rfd picker and inspects the working tree with git2 on a blocking worker. The GitHub adapter compares fetch URLs with the cached repository name offline. This checks consistency with the last synchronized name. Raw remote URLs stay out of IPC and SQLite. Rust keeps the picked path until confirmation or replacement, accepts only a remote name for that project and validates the checkout again before persisting. directory_links stores one canonical path and remote name per project.

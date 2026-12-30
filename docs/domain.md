@@ -19,6 +19,8 @@ Require confirmation before a provider write. Reject stale revisions, missing ta
 
 ## Revisions
 
+Issue edits are bound to the project, stable issue ID and displayed revision. Compare title, body, label names and assignee usernames against the original; only changed fields are writable. Revalidate the provider issue identity, update timestamp and assignment before submitting. Failed writes never enter an offline queue.
+
 Execution is open or closed. Reading compares the last read revision to current content. Review is absent, current or changed since review.
 
 Rust hashes a fixed JSON tuple with SHA-256 and prefixes the result with `read:v1:`. In order, the fields are title, body, closed flag, state reason, milestone ID, sorted label ID/name pairs and sorted lowercased assignee logins. The current GitHub adapter stores logins, so an account rename may appear as an assignment change. Label colors, timestamps, reactions and collection order have no effect. A future review fingerprint will cover only title, body, execution and reason.

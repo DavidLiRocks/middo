@@ -37,6 +37,7 @@ import { useReading } from "./useReading";
 import { useProjects } from "./useProjects";
 import { Choice } from "../components/Menu";
 import { Reader } from "../components/Reader";
+import { IssueEditor } from "../components/IssueEditor";
 import {
   DraggableIssue,
   DropGroup,
@@ -263,6 +264,7 @@ function Workspace({
   const [selection, pick] = useState<number>();
   const [dragging, setDragging] = useState<Issue>();
   const [choice, setChoice] = useState<MoveChoice>();
+  const [editing, setEditing] = useState<Issue>();
   const [focusNumber, setFocusNumber] = useState<number>();
   const prefs = usePreferences();
   const mode = prefs.sorts[project.repo] ?? "Manual";
@@ -371,11 +373,9 @@ function Workspace({
       ordering.current = false;
     }
   }
-  const canMove =
-    project.milestones.length > 0 &&
-    !model.checkingCli &&
-    !model.disconnected &&
-    !model.needsCredentials;
+  const connected =
+    !model.checkingCli && !model.disconnected && !model.needsCredentials;
+  const canMove = project.milestones.length > 0 && connected;
   async function move(issue: Issue, destination: string) {
     const group = groups.find((g) => g.id === destination);
     if (!group) throw "Milestone no longer available. Refresh the project.";
@@ -637,6 +637,18 @@ function Workspace({
               move={move}
             />
           )}
+          {editing && (
+            <IssueEditor
+              issue={editing}
+              project={model.active}
+              cancel={() => setEditing(undefined)}
+              save={async (details) => {
+                await model.edit(editing, details);
+                setEditing(undefined);
+                setFocusNumber(editing.number);
+              }}
+            />
+          )}
         </section>
       </Panel>
       <Separator />
@@ -645,6 +657,7 @@ function Workspace({
           <Reader
             key={selected.id ?? selected.number}
             issue={selected}
+            edit={connected ? () => setEditing(selected) : undefined}
             reading={reading}
             move={canMove ? () => setChoice({ issue: selected }) : undefined}
           />

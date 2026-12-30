@@ -15,6 +15,7 @@ import {
   type Selection,
   type AddFailure,
   type Issue,
+  type IssueDetails,
 } from "../lib/projects";
 import { projects } from "../fixtures/projects";
 
@@ -249,18 +250,58 @@ export function useProjects() {
     }
     if (!active || !issue.id || !issue.revision || (target && !target.id))
       throw "Refresh the project before moving this issue.";
-    if (disconnected || needsCredentials || !navigator.onLine || job?.isPaused)
-      throw "Reconnect this project before moving issues.";
+    return write((project) =>
+      workspace.move({
+        project,
+        issue: issue.id!,
+        revision: issue.revision!,
+        destination: target?.id ? { milestone: target.id } : "unassigned",
+      }),
+    );
+  }
+  function sample(update: (p: Project) => Project) {
+    if (!showSamples || !project) throw "Sample project not available.";
+    setSamples((old) =>
+      old.map((p) => (p.repo === project.repo ? update(p) : p)),
+    );
+  }
+  async function edit(issue: Issue, details: IssueDetails) {
+    if (showSamples) {
+      sample((p) => ({
+        ...p,
+        issues: p.issues.map((i) =>
+          i.number !== issue.number
+            ? i
+            : {
+                ...i,
+                ...details,
+                labels: details.labels.map((name) => ({ name })),
+                updated: new Date().toISOString(),
+              },
+        ),
+      }));
+      return;
+    }
+    if (!issue.id || !issue.revision)
+      throw "Refresh before editing this issue.";
+    return write((project) =>
+      workspace.edit(project, issue.id!, issue.revision!, details),
+    );
+  }
+  async function write<T>(send: (project: number) => Promise<T>): Promise<T> {
+    if (
+      !active ||
+      disconnected ||
+      needsCredentials ||
+      !navigator.onLine ||
+      job?.isPaused
+    )
+      throw "Reconnect this project to make changes.";
     if (moving || job?.isFetching)
       throw "Wait for the current refresh to finish.";
     setMoving(active.id);
     try {
-      await workspace.move({
-        project: active.id,
-        issue: issue.id,
-        revision: issue.revision,
-        destination: target?.id ? { milestone: target.id } : "unassigned",
-      });
+      const result = await send(active.id);
       client.setQueryData(["sync", active.host, active.id], "synced");
       await Promise.all([
         client.invalidateQueries(
@@ -269,8 +310,9 @@ export function useProjects() {
         ),
         reload(),
       ]).catch(() => {
-        throw "Move accepted. Refresh to reload the project.";
+        throw "Change accepted. Refresh to reload the project.";
       });
+      return result;
     } finally {
       setMoving(undefined);
     }
@@ -319,6 +361,7 @@ export function useProjects() {
     select,
     add,
     move,
+    edit,
     orderIssues,
     change,
     link,

@@ -118,6 +118,33 @@ import { desktop, github, gitlab } from "../src/lib/native";
 import { workspace, type Saved } from "../src/lib/projects";
 import { waitFor } from "@testing-library/react";
 
+it("edits sample details without writing to a provider and cancels safely", async () => {
+  const user = userEvent.setup();
+  const edit = vi.spyOn(workspace, "edit");
+  render(<App />);
+  await user.click(screen.getByLabelText("Edit issue"));
+  await user.clear(screen.getByLabelText("Title"));
+  expect(
+    screen.getByRole<HTMLButtonElement>("button", { name: "Save changes" })
+      .disabled,
+  ).toBe(true);
+  await user.click(screen.getByText("Cancel"));
+  await user.click(screen.getByLabelText("Edit issue"));
+  await user.type(screen.getByLabelText("Title"), " revised");
+  await user.clear(screen.getByLabelText("Description"));
+  await user.type(screen.getByLabelText("Description"), "**new note**");
+  await user.type(screen.getByLabelText("Labels"), "{Enter}plan");
+  await user.type(screen.getByLabelText("Assignees"), "@alex");
+  await user.click(screen.getByText("Save changes"));
+  expect(screen.getByRole("heading", { level: 1 }).textContent).toMatch(
+    /revised$/,
+  );
+  expect(screen.getByText("new note").tagName).toBe("STRONG");
+  expect(screen.getByText("@alex")).toBeTruthy();
+  expect(screen.getByText("plan")).toBeTruthy();
+  expect(edit).not.toHaveBeenCalled();
+});
+
 function mockDesktop(
   profile: "sample" | "liveDev" | "local" | "release" = "release",
 ) {

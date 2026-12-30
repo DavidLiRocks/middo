@@ -4,7 +4,7 @@ use reqwest::{Client, RequestBuilder, StatusCode};
 use serde::Deserialize;
 use serde_json::Value;
 
-const STALE: &str = "The issue or milestone changed. Refresh the project before moving it.";
+const STALE: &str = "The issue or milestone changed. Refresh the project before continuing.";
 const UNKNOWN: &str = "Could not confirm the move. Refresh the project before trying again.";
 const GITHUB_ACCESS: &str =
     "GitHub did not allow the move. Check repository access and Issues write permission.";
@@ -26,7 +26,12 @@ fn github_number(rows: &[GithubMilestone], id: i64) -> Result<i64, &'static str>
 
 // The issue endpoint uses a repository-local number (GitLab iid), while
 // returned milestone objects and our cache use stable global IDs.
-fn matches_issue(value: &Value, issue: &Issue, project: Option<i64>, target: Option<i64>) -> bool {
+pub(super) fn matches_issue(
+    value: &Value,
+    issue: &Issue,
+    project: Option<i64>,
+    target: Option<i64>,
+) -> bool {
     let identity = match project {
         Some(id) => value["project_id"] == id && value["iid"] == issue.number,
         None => value.get("pull_request").is_none() && value["number"] == issue.number,
@@ -39,7 +44,11 @@ fn matches_issue(value: &Value, issue: &Issue, project: Option<i64>, target: Opt
         }
 }
 
-fn check_current(value: &Value, issue: &Issue, project: Option<i64>) -> Result<(), &'static str> {
+pub(super) fn check_current(
+    value: &Value,
+    issue: &Issue,
+    project: Option<i64>,
+) -> Result<(), &'static str> {
     if !matches_issue(value, issue, project, issue.milestone_id)
         || value["updated_at"] != issue.updated
     {
@@ -67,7 +76,7 @@ fn gitlab_put(
         .json(&serde_json::json!({"milestone_id": target.unwrap_or(0)})))
 }
 
-fn gitlab_can_write(info: &Value) -> bool {
+pub(super) fn gitlab_can_write(info: &Value) -> bool {
     info["active"] == true
         && info["scopes"]
             .as_array()
