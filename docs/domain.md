@@ -19,6 +19,8 @@ Require confirmation before a provider write. Reject stale revisions, missing ta
 
 ## Revisions
 
+Creation requires a nonblank single-line title and a saved project or a sample session. Optional milestone IDs must belong to the target catalog. The provider assigns identity; missing optional assignments are a partial success, not a reason to post again.
+
 Issue edits are bound to the project, stable issue ID and displayed revision. Compare title, body, label names and assignee usernames against the original; only changed fields are writable. Revalidate the provider issue identity, update timestamp and assignment before submitting. Failed writes never enter an offline queue.
 
 Execution is open or closed. Reading compares the last read revision to current content. Review is absent, current or changed since review.

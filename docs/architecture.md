@@ -50,9 +50,13 @@ React uses dnd-kit for pointer dragging and a shared destination dialog for keyb
 
 `providers/moves.rs` resolves a GitHub milestone ID to its repository-local number and sends `milestone` (or `null`) via PATCH. GitLab requires an active token with `api` scope and uses the issue `iid` for PUT with `milestone_id` (or `0`). Both paths verify the returned assignment and check it again in a full snapshot before publishing. If the result is uncertain or the follow-up sync fails, keep the previous snapshot and ask the user to refresh. Never enqueue or automatically retry a mutation.
 
-## Project settings and local checkouts
+## Issue writes
 
 `edit_issue` uses the project lock and connection checks used for milestone moves. `providers/issues.rs` builds a partial GitHub PATCH or GitLab PUT. GitLab assignees resolve by exact username, and description edits include the provider lock version when supplied. A successful response must identify the same issue. The full refresh verifies all requested fields and publishes actual provider state, even when a field was ignored.
+
+`create_issue` shares the locked repository operation and full refresh. Rust validates the target, translates GitHub milestone numbers and posts once. The reported ID and number must match a refreshed issue before React reveals its actual group.
+
+## Project settings and local checkouts
 
 Migration 0003 initializes sidebar positions from existing IDs. The projects module swaps adjacent positions in a SQLite write transaction. A nullable alias survives provider renames. Removal clears cache rows, sync metadata, alias, name and directory link and sets position to NULL. Retaining the stable identity keeps personal reading history available. Re-adding appends the repository and triggers a full refresh. A generation counter changes at removal, so a refresh or folder selection from an earlier membership cannot repopulate the project.
 

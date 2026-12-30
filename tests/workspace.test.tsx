@@ -145,6 +145,69 @@ it("edits sample details without writing to a provider and cancels safely", asyn
   expect(edit).not.toHaveBeenCalled();
 });
 
+it("creates a sample issue under a collapsed milestone and reveals it outside search", async () => {
+  const user = userEvent.setup();
+  const send = vi.spyOn(workspace, "create");
+  render(<App />);
+  await user.keyboard("/no-such-title");
+  const button = screen.getByLabelText("New issue");
+  button.focus();
+  await user.keyboard("{Enter}");
+  await user.click(screen.getByText("Cancel"));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  await user.click(button);
+  await user.type(screen.getByLabelText("Title"), "Add a map");
+  await user.selectOptions(
+    screen.getByLabelText("Milestone"),
+    projects[0].milestones[2].name,
+  );
+  await user.click(screen.getByText("Create issue"));
+  await screen.findByRole("heading", { name: "Add a map" });
+  expect(document.activeElement?.textContent).toContain("Add a map");
+  expect(screen.getByLabelText("Move to milestone").textContent).toContain(
+    "Sharing",
+  );
+  expect(send).not.toHaveBeenCalled();
+});
+
+it("preserves the draft and blocks duplicate posts after an uncertain creation in an empty project", async () => {
+  mockDesktop();
+  const user = userEvent.setup();
+  vi.spyOn(workspace, "list").mockResolvedValue([
+    {
+      id: 1,
+      name: "org/maps",
+      host: "github.com",
+      remote_id: 817,
+      unread: 0,
+      refreshed: 1,
+    },
+  ]);
+  vi.spyOn(workspace, "cached").mockResolvedValue({
+    issues: [],
+    milestones: [],
+  });
+  vi.spyOn(workspace, "sync").mockResolvedValue("synced");
+  const send = vi
+    .spyOn(workspace, "create")
+    .mockRejectedValue("Could not confirm the change.");
+  render(<App />);
+  await screen.findByText(/Updated /);
+  await user.click(screen.getByLabelText("New issue"));
+  await user.type(screen.getByLabelText("Title"), "First issue");
+  const submit = screen.getByText<HTMLButtonElement>("Create issue");
+  await user.click(submit);
+  await screen.findByRole("alert");
+  expect(screen.getByDisplayValue("First issue")).toBeTruthy();
+  expect(submit.disabled).toBe(true);
+  expect(send).toHaveBeenCalledWith(
+    1,
+    { title: "First issue", body: "", labels: [], assignees: [] },
+    null,
+  );
+  expect(send).toHaveBeenCalledTimes(1);
+});
+
 function mockDesktop(
   profile: "sample" | "liveDev" | "local" | "release" = "release",
 ) {

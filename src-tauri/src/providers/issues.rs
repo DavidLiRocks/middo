@@ -37,22 +37,22 @@ impl Details {
             && same(&self.assignees, &issue.assignees)
     }
 
-    fn payload(&self, issue: &Issue, gitlab: bool) -> Result<Value, &'static str> {
+    fn payload(&self, issue: Option<&Issue>, gitlab: bool) -> Result<Value, &'static str> {
         let mut data = json!({});
-        if self.title != issue.title {
+        if issue.is_none_or(|i| self.title != i.title) {
             if self.title.trim().is_empty() || self.title.contains(['\r', '\n']) {
                 return Err("Enter a single-line title.");
             }
             data["title"] = json!(self.title);
         }
-        if self.body != issue.body {
+        if self.body != issue.map_or("", |i| &i.body) {
             data[if gitlab { "description" } else { "body" }] = json!(self.body);
         }
         if !same(
             &self.labels,
             &issue
-                .labels
-                .iter()
+                .into_iter()
+                .flat_map(|i| &i.labels)
                 .map(|l| l.name.clone())
                 .collect::<Vec<_>>(),
         ) {
@@ -67,7 +67,7 @@ impl Details {
                 json!(self.labels)
             };
         }
-        if !same(&self.assignees, &issue.assignees) {
+        if !same(&self.assignees, issue.map_or(&[], |i| &i.assignees)) {
             if self.assignees.len() > 100
                 || self.assignees.iter().any(|s| {
                     s.is_empty()
@@ -87,7 +87,7 @@ impl Details {
     }
 }
 
-const UNKNOWN: &str = "Could not confirm the change. Refresh before trying again.";
+pub(super) const UNKNOWN: &str = "Could not confirm the change. Refresh before trying again.";
 const PARTIAL: &str =
     "The provider did not confirm every field. Refresh and check your permissions.";
 
@@ -108,7 +108,7 @@ impl<'a> Repository<'a> {
         })
     }
 
-    fn project(&self) -> Option<i64> {
+    pub(super) fn project(&self) -> Option<i64> {
         matches!(self.access, Access::Gitlab(..)).then_some(self.remote)
     }
 
@@ -225,7 +225,7 @@ impl<'a> Repository<'a> {
 
     pub async fn edit(&self, issue: &Issue, details: &Details) -> Result<(), &'static str> {
         let project = self.project();
-        let mut data = details.payload(issue, project.is_some())?;
+        let mut data = details.payload(Some(issue), project.is_some())?;
         self.writable().await?;
         self.resolve_assignees(&mut data, details).await?;
         let path = format!("issues/{}", issue.number);
@@ -252,6 +252,80 @@ impl<'a> Repository<'a> {
         }
         Ok(())
     }
+
+    pub async fn create(
+        &self,
+        details: &Details,
+        milestone: Option<i64>,
+    ) -> Result<(i64, i64), &'static str> {
+        let mut data = details.payload(None, self.project().is_some())?;
+        self.writable().await?;
+        self.resolve_assignees(&mut data, details).await?;
+        if let Some(id) = milestone {
+            match self.access {
+                Access::Github(token) => {
+                    let rows = github::pages(
+                        &self.client,
+                        token,
+                        &format!("repos/{}/milestones?state=all", self.name),
+                    )
+                    .await?;
+                    data["milestone"] = json!(moves::github_number(&rows, id)?);
+                }
+                Access::Gitlab(..) => data["milestone_id"] = json!(id),
+            }
+        }
+        let value = self.send(Method::POST, "issues", &data).await?;
+        created_identity(&value, self.project())
+    }
+}
+
+fn created_identity(value: &Value, project: Option<i64>) -> Result<(i64, i64), &'static str> {
+    let number = match project {
+        Some(id) if value["project_id"] == id => &value["iid"],
+        None if value.get("pull_request").is_none() => &value["number"],
+        _ => return Err(UNKNOWN),
+    };
+    value["id"]
+        .as_i64()
+        .zip(number.as_i64())
+        .filter(|(id, n)| *id > 0 && *n > 0)
+        .ok_or(UNKNOWN)
+}
+
+#[test]
+fn creation_checks_provider_identity_and_required_fields() {
+    let mut draft = Details {
+        title: "New".into(),
+        body: "Notes".into(),
+        labels: vec!["A".into(), "B".into()],
+        assignees: vec![],
+    };
+    assert_eq!(
+        draft.payload(None, false).unwrap(),
+        json!({"title":"New","body":"Notes","labels":["A","B"]})
+    );
+    assert_eq!(
+        draft.payload(None, true).unwrap(),
+        json!({"title":"New","description":"Notes","labels":"A,B"})
+    );
+    draft.title.clear();
+    assert!(draft.payload(None, false).is_err());
+    for (fixture, project) in [
+        (include_str!("../../tests/fixtures/issues.json"), None),
+        (
+            include_str!("../../tests/fixtures/gitlab-issues.json"),
+            Some(817),
+        ),
+    ] {
+        let mut row = serde_json::from_str::<Vec<Value>>(fixture)
+            .unwrap()
+            .remove(0);
+        assert_eq!(created_identity(&row, project), Ok((910, 7)));
+        assert!(created_identity(&row, Some(99)).is_err());
+        row["pull_request"] = json!({});
+        assert!(created_identity(&row, None).is_err());
+    }
 }
 
 #[test]
@@ -264,7 +338,7 @@ fn partial_edits_preserve_unspecified_fields_and_encode_removals() {
         assignees: vec!["Casey".into()],
     };
     assert_eq!(
-        draft.payload(&issue, false).unwrap(),
+        draft.payload(Some(&issue), false).unwrap(),
         json!({"title":"Fix startup"})
     );
     draft.title = issue.title.clone();
@@ -272,13 +346,13 @@ fn partial_edits_preserve_unspecified_fields_and_encode_removals() {
     draft.labels.clear();
     draft.assignees.clear();
     assert_eq!(
-        draft.payload(&issue, false).unwrap(),
+        draft.payload(Some(&issue), false).unwrap(),
         json!({"body":"Example","labels":[],"assignees":[]})
     );
     assert_eq!(
-        draft.payload(&issue, true).unwrap(),
+        draft.payload(Some(&issue), true).unwrap(),
         json!({"description":"Example","labels":"","assignees":[]})
     );
     draft.assignees.push("other&admin=true".into());
-    assert!(draft.payload(&issue, true).is_err());
+    assert!(draft.payload(Some(&issue), true).is_err());
 }

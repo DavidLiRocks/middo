@@ -22,10 +22,21 @@ export type IssueDetails = {
   labels: string[];
   assignees: string[];
 };
+export type Milestone = { id?: number; name: string; closed?: boolean };
+export type Created = Pick<
+  Issue,
+  "id" | "number" | "milestone_id" | "milestone"
+> & { partial: boolean };
+export function uncertain(error: unknown) {
+  return (
+    typeof error !== "string" ||
+    /^(Could not confirm|Change accepted)/.test(error)
+  );
+}
 export type Project = {
   name: string;
   repo: string;
-  milestones: { id?: number; name: string; closed?: boolean }[];
+  milestones: Milestone[];
   issues: Issue[];
 };
 export type Saved = {
@@ -62,6 +73,8 @@ export type ProjectChange =
   | { kind: "up" | "down" | "remove" | "unlink" }
   | { kind: "rename"; alias: string };
 export const workspace = {
+  create: (project: number, details: IssueDetails, milestone: number | null) =>
+    invoke<Created>("create_issue", { project, details, milestone }),
   edit: (
     project: number,
     issue: number,

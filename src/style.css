@@ -513,6 +513,7 @@ pre code {
   line-height: 1.55;
   min-height: 54px;
 }
+.editor select,
 .connection textarea,
 .connection input:not([type="checkbox"]) {
   width: 100%;

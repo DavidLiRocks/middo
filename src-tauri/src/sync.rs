@@ -253,15 +253,53 @@ pub async fn move_issue(
         .map_err(|_| REFRESH)
 }
 
-#[tauri::command]
-pub async fn edit_issue(
+struct Operation<'a> {
+    repo: Repository<'a>,
+    pool: &'a SqlitePool,
+    project: i64,
+    generation: i64,
+    cache: CachedProject,
+}
+
+impl Operation<'_> {
+    async fn reconcile(&self, message: &'static str) -> Result<Snapshot, &'static str> {
+        let started = time::OffsetDateTime::now_utc().unix_timestamp();
+        let data = self
+            .repo
+            .access
+            .snapshot(self.repo.remote, self.repo.name, None)
+            .await
+            .map_err(|_| message)?;
+        storage::save(
+            self.pool,
+            self.project,
+            self.repo.name,
+            &data,
+            started,
+            true,
+            self.generation,
+        )
+        .await
+        .map_err(|_| message)?;
+        Ok(data)
+    }
+
+    fn displayed(&self, issue: i64, revision: &str) -> Result<&Issue, &'static str> {
+        self.cache
+            .issues
+            .iter()
+            .find(|i| i.issue.id == issue && i.revision == revision)
+            .map(|i| &i.issue)
+            .ok_or("The issue changed. Refresh before continuing.")
+    }
+}
+
+async fn with_repository<T>(
     app: tauri::AppHandle,
     state: State<'_, Workspace>,
     project: i64,
-    issue: i64,
-    revision: String,
-    details: Details,
-) -> Result<(), &'static str> {
+    run: impl AsyncFnOnce(Operation<'_>) -> Result<T, &'static str>,
+) -> Result<T, &'static str> {
     let _guard = state.lock_project(project).await?;
     let _permit = NETWORK
         .acquire()
@@ -276,33 +314,85 @@ pub async fn edit_issue(
     let access = session
         .project_access(pool, &p.host)
         .await?
-        .ok_or("Reconnect this project before editing.")?;
+        .ok_or("Reconnect this project before continuing.")?;
     let cache = storage::cached(pool, project).await.map_err(|_| DB)?;
-    let current = cache
-        .issues
-        .iter()
-        .find(|i| i.issue.id == issue && i.revision == revision)
-        .ok_or("The issue changed. Refresh before editing.")?;
     let name = access.repository(p.remote_id).await?;
     let repo = Repository::new(access, p.remote_id, &name)?;
-    repo.edit(&current.issue, &details).await?;
-    let started = time::OffsetDateTime::now_utc().unix_timestamp();
-    const REFRESH: &str = "The provider accepted the request. Refresh and check the latest data.";
-    let data = access
-        .snapshot(p.remote_id, &name, None)
-        .await
-        .map_err(|_| REFRESH)?;
-    let confirmed = data
-        .issues
-        .iter()
-        .any(|i| i.id == issue && details.matches(i));
-    storage::save(pool, project, &name, &data, started, true, p.generation)
-        .await
-        .map_err(|_| REFRESH)?;
-    if !confirmed {
-        return Err("Some fields were not applied. Refresh and check write permissions.");
-    }
-    Ok(())
+    run(Operation {
+        repo,
+        pool,
+        project,
+        generation: p.generation,
+        cache,
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn edit_issue(
+    app: tauri::AppHandle,
+    state: State<'_, Workspace>,
+    project: i64,
+    issue: i64,
+    revision: String,
+    details: Details,
+) -> Result<(), &'static str> {
+    with_repository(app, state, project, async move |op| {
+        op.repo
+            .edit(op.displayed(issue, &revision)?, &details)
+            .await?;
+        let data = op
+            .reconcile("The provider accepted the request. Refresh and check the latest data.")
+            .await?;
+        if !data
+            .issues
+            .iter()
+            .any(|i| i.id == issue && details.matches(i))
+        {
+            return Err("Some fields were not applied. Refresh and check write permissions.");
+        }
+        Ok(())
+    })
+    .await
+}
+
+#[derive(serde::Serialize)]
+pub struct Created {
+    id: i64,
+    number: i64,
+    milestone_id: Option<i64>,
+    partial: bool,
+}
+
+#[tauri::command]
+pub async fn create_issue(
+    app: tauri::AppHandle,
+    state: State<'_, Workspace>,
+    project: i64,
+    milestone: Option<i64>,
+    details: Details,
+) -> Result<Created, &'static str> {
+    with_repository(app, state, project, async move |op| {
+        if milestone.is_some_and(|id| id <= 0 || !op.cache.milestones.iter().any(|m| m.id == id)) {
+            return Err("Milestone unavailable. Refresh this project.");
+        }
+        let (id, number) = op.repo.create(&details, milestone).await?;
+        const CHECK: &str =
+            "Change accepted. Refresh and check for the new issue before creating another.";
+        let data = op.reconcile(CHECK).await?;
+        let issue = data
+            .issues
+            .iter()
+            .find(|i| i.id == id && i.number == number)
+            .ok_or(CHECK)?;
+        Ok(Created {
+            id,
+            number,
+            milestone_id: issue.milestone_id,
+            partial: issue.milestone_id != milestone || !details.matches(issue),
+        })
+    })
+    .await
 }
 
 #[tauri::command]

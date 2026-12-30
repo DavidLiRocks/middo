@@ -2,7 +2,7 @@
 
 Middo is a keyboard-friendly desktop reader for GitHub and GitLab issues. Switch repositories, scan open and closed issues by milestone, and read the original Markdown alongside the list. After the first sync, you can keep reading offline and see which issues changed when you reconnect.
 
-**Early development.** Middo reads from GitHub.com, GitLab.com and self-managed GitLab and keeps read status on your device. It excludes pull and merge requests. You can move issues between milestones. Other edits, explicit review and a cross-project inbox are [planned](docs/roadmap.md). [Native testing](docs/phase-1-validation.md) has focused on macOS. Windows and Linux still need validation.
+**Early development.** Middo reads from GitHub.com, GitLab.com and self-managed GitLab and keeps read status on your device. It excludes pull and merge requests. You can create, edit and move issues between milestones. Explicit review and a cross-project inbox are [planned](docs/roadmap.md). [Native testing](docs/phase-1-validation.md) has focused on macOS. Windows and Linux still need validation.
 
 ## Open Middo on macOS
 
@@ -59,7 +59,7 @@ Search by name or path, or paste a repository’s HTTPS URL. Check the projects 
 
 The first complete sync marks existing issues read. After that, new or changed issues get a dot. Select one and keep the window focused for a second to mark it read, or use the reader toolbar.
 
-Use the pencil beside an issue number to edit its title, Markdown, labels and assignees. Editing and moving real issues require explicit submission and permission. Use **Issues — Read and write** on GitHub or `api` on GitLab only if you need these features. Read-only tokens still work for browsing.
+Use **+** to create an issue or the pencil beside an issue number to edit its title, Markdown, labels and assignees. Provider writes require explicit submission and permission. Use **Issues — Read and write** on GitHub or `api` on GitLab only if you need these features. Read-only tokens still work for browsing.
 
 **Local privacy.** Release and live development builds store each provider’s token separately in the OS keyring. Middo Local uses memory only for credentials. All three keep separate SQLite caches with plaintext issue content, including private issues. Disconnecting leaves cached projects readable.
 

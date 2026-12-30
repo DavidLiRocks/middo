@@ -12,12 +12,12 @@ const GITLAB_ACCESS: &str =
     "GitLab did not allow the move. Check project permissions and use a token with the api scope.";
 
 #[derive(Deserialize)]
-struct GithubMilestone {
+pub(super) struct GithubMilestone {
     id: i64,
     number: i64,
 }
 
-fn github_number(rows: &[GithubMilestone], id: i64) -> Result<i64, &'static str> {
+pub(super) fn github_number(rows: &[GithubMilestone], id: i64) -> Result<i64, &'static str> {
     rows.iter()
         .find(|m| m.id == id && m.number > 0)
         .map(|m| m.number)

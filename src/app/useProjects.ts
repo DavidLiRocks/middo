@@ -16,6 +16,8 @@ import {
   type AddFailure,
   type Issue,
   type IssueDetails,
+  type Created,
+  type Milestone,
 } from "../lib/projects";
 import { projects } from "../fixtures/projects";
 
@@ -265,6 +267,30 @@ export function useProjects() {
       old.map((p) => (p.repo === project.repo ? update(p) : p)),
     );
   }
+  async function create(
+    details: IssueDetails,
+    target?: Milestone,
+  ): Promise<Created> {
+    if (showSamples && project) {
+      const now = new Date().toISOString();
+      const issue: Issue = {
+        ...details,
+        author: "You",
+        closed: false,
+        updated: now,
+        created: now,
+        labels: details.labels.map((name) => ({ name })),
+        number: project.issues.reduce((n, i) => Math.max(n, i.number), 0) + 1,
+        milestone: target?.name,
+      };
+      sample((p) => ({ ...p, issues: [...p.issues, issue] }));
+      return { ...issue, partial: false };
+    }
+    if (target && !target.id) throw "Refresh before choosing this milestone.";
+    return write((project) =>
+      workspace.create(project, details, target?.id ?? null),
+    );
+  }
   async function edit(issue: Issue, details: IssueDetails) {
     if (showSamples) {
       sample((p) => ({
@@ -361,6 +387,7 @@ export function useProjects() {
     select,
     add,
     move,
+    create,
     edit,
     orderIssues,
     change,

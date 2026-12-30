@@ -97,6 +97,10 @@ For a saved project, check the repository, issue and destination, then choose **
 
 After a successful move, Middo expands the destination and focuses the issue in its normal sort order. A cross-group drop does not set a manual position. If the issue changed, refresh before retrying. If Middo cannot confirm the result or reports that the provider accepted the change but refresh failed, refresh and check the assignment first. Middo keeps the previous complete snapshot and never queues offline edits.
 
+## Create an issue
+
+Choose **+** above the issue list, enter a title and optionally add Markdown, labels, assignees and a milestone. Check the target before choosing **Create issue**. Middo clears search and filters and focuses the new row. If the result is uncertain, copy your draft, cancel and refresh before starting another issue. Nothing is queued offline. Samples are session-only.
+
 ## Edit an issue
 
 Choose the pencil beside the issue number. Edit the title, Markdown description, labels or assignees. Use one label or username per line. Clearing a list removes those assignments. Check the repository and choose **Save changes** to submit; **Cancel** or **Esc** discards the draft. Sample edits last only until quit. Saved projects require the same write access as milestone moves. If the provider reports a conflict or partial result, copy the draft before closing, refresh and check which fields changed.

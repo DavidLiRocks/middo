@@ -22,6 +22,7 @@ import {
   SunMoon,
   Database,
   PanelLeft,
+  Plus,
   X,
   Milestone,
 } from "lucide-react";
@@ -264,7 +265,8 @@ function Workspace({
   const [selection, pick] = useState<number>();
   const [dragging, setDragging] = useState<Issue>();
   const [choice, setChoice] = useState<MoveChoice>();
-  const [editing, setEditing] = useState<Issue>();
+  const [editing, setEditing] = useState<Issue | "new">();
+  const newIssue = useRef<HTMLButtonElement>(null);
   const [focusNumber, setFocusNumber] = useState<number>();
   const prefs = usePreferences();
   const mode = prefs.sorts[project.repo] ?? "Manual";
@@ -489,6 +491,15 @@ function Workspace({
             <strong>Issues</strong>
             <span className="muted">{count}</span>
             <div className="ml-auto flex">
+              <button
+                ref={newIssue}
+                title="New issue"
+                aria-label="New issue"
+                disabled={!connected}
+                onClick={() => setEditing("new")}
+              >
+                <Plus />
+              </button>
               <Choice
                 label="Sort issues"
                 value={mode}
@@ -639,13 +650,37 @@ function Workspace({
           )}
           {editing && (
             <IssueEditor
-              issue={editing}
+              issue={editing === "new" ? undefined : editing}
+              milestones={project.milestones}
               project={model.active}
-              cancel={() => setEditing(undefined)}
-              save={async (details) => {
-                await model.edit(editing, details);
+              cancel={() => {
                 setEditing(undefined);
-                setFocusNumber(editing.number);
+                if (editing === "new") newIssue.current?.focus();
+                else setFocusNumber(editing.number);
+              }}
+              save={async (details, target) => {
+                if (editing === "new") {
+                  const row = await model.create(details, target);
+                  search("");
+                  filterBy("All");
+                  prefs.fold(
+                    project.repo +
+                      "/" +
+                      (row.milestone_id ?? row.milestone ?? "none"),
+                    false,
+                  );
+                  pick(row.id ?? row.number);
+                  setFocusNumber(row.number);
+                  setOrderError(
+                    row.partial
+                      ? `Created #${row.number}. Check the fields and your write permissions.`
+                      : "",
+                  );
+                } else {
+                  await model.edit(editing, details);
+                  setFocusNumber(editing.number);
+                }
+                setEditing(undefined);
               }}
             />
           )}
