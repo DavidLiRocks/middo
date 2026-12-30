@@ -24,7 +24,7 @@ Choose **Appearance** near the bottom of the sidebar to follow your system or us
 
 ## Discover GitHub repositories
 
-1. Create a [fine-grained PAT](https://github.com/settings/personal-access-tokens/new) with an expiration date. Select a resource owner and the repositories to browse. Grant **Issues — Read-only** and **Metadata — Read-only** for reading. A metadata-only token supports discovery but may fail to sync. To move issues between milestones, change **Issues** to **Read and write**.
+1. Create a [fine-grained PAT](https://github.com/settings/personal-access-tokens/new) with an expiration date. Select a resource owner and the repositories to browse. Grant **Issues — Read-only** and **Metadata — Read-only** for reading and local review. A metadata-only token supports discovery but may fail to sync. To publish issues, milestone changes or comments, change **Issues** to **Read and write**.
 2. Open GitHub in the desktop sidebar and paste the PAT into the password field. Connect verifies the account and loads accessible repository metadata before saving the credential.
 3. Search by owner or name. If a repository is missing, check the selected owner, repository access and any organization approval requirements. Reopen GitHub or choose Refresh to fetch again.
 4. Check the repositories you want, then confirm the selection as described below.
@@ -35,7 +35,7 @@ One GitHub.com account is supported. Replace token changes the saved credential 
 ## Discover GitLab projects
 
 1. Open **GitLab** in the desktop sidebar. In **GitLab site URL**, keep `https://gitlab.com` or enter your organization’s GitLab base URL. Include any custom port and installation path, for example `https://git.example.com:8443/tools/gitlab`. Leave off project paths and `/api/v4`.
-2. On that same site, open your avatar → **Edit profile → Access → Personal access tokens**. Choose **Legacy token** if prompted. Set an expiration date and select [`read_api`](https://docs.gitlab.com/security/tokens/access_token_scopes/) for reading. Use the broader `api` scope only if you want to move issues between milestones.
+2. On that same site, open your avatar → **Edit profile → Access → Personal access tokens**. Choose **Legacy token** if prompted. Set an expiration date and select [`read_api`](https://docs.gitlab.com/security/tokens/access_token_scopes/) for reading and local review. Use the broader `api` scope only if you want to publish issues, milestone changes or comments.
 3. Check the site address before pasting the personal access token and pressing **Enter**. Middo verifies the token, account and project list before saving the address and token together in the OS keyring.
 4. Check the site and username and search by display name or path, including nested namespaces such as `studio/mobile`. The list includes projects you’re a member of, not every public project on the site. Choose **Refresh** to reload it.
 
@@ -69,7 +69,7 @@ GitHub and GitLab projects share one sidebar. Samples appear only when the works
 
 Short names expand to paths when needed to distinguish projects. Hover for the full path. Use **…** beside a saved project to open Project settings. Save a local display name or clear it to use the repository name. Move up and Move down change the sidebar order. The selected issue stays open.
 
-**Remove project** requires confirmation. Middo drops the cached issues, milestones, sync progress, display name and directory link. It keeps the repository identity, read history and milestone expansion preferences so you can add it again. Removal leaves the remote repository, local files and account connection untouched.
+**Remove project** requires confirmation. Middo drops the cached issues, activity, milestones, sync progress, display name and directory link. It keeps the repository identity, read and review history and milestone expansion preferences so you can add it again. Removal leaves the remote repository, local files and account connection untouched.
 
 ### Optional local checkout (GitHub only)
 
@@ -88,6 +88,14 @@ Manual starts in update order. Drag onto the upper or lower half of a row in the
 The first complete sync starts with existing issues read. Upgraded projects use the last successfully cached snapshot as their baseline. New issues and changed revisions show a dot and contribute to the sidebar count, even when closed.
 
 Select an issue by clicking or using the arrow keys and keep it visible in the focused window for one second to mark it read. Automatic previews and refreshes leave it alone. Use **Mark as read** or **Mark as unread** in the reader toolbar for immediate control. Both work offline and affect only this local workspace. Marking an issue unread keeps it unread until the next deliberate visit or manual action.
+
+## Review Inbox
+
+Open **Review Inbox** in the sidebar to see items across saved repositories, most recently updated first. Search by project, number, title or reason. Use the arrow keys and Enter to open an issue, or Escape to go back. Middo switches projects, clears list filters and expands the destination.
+
+The first complete sync (or the last cached snapshot on upgrade) establishes a starting point. **New** means first seen afterward. **Changed** and **Changed since review** track title, description, open/closed state and state reason. Comments, labels and assignments do not trigger review.
+
+Reading does not clear an item. **Mark reviewed** records the displayed content on this device and removes it from the inbox if it is current. It does not mark the issue read, close it or send anything. Both actions work offline. Sample reviews last only for this session.
 
 ## Comments and activity
 

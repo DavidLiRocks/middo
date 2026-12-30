@@ -4,6 +4,7 @@ mod domain;
 mod platform;
 mod projects;
 mod providers;
+mod review;
 mod storage;
 mod sync;
 
@@ -124,6 +125,8 @@ fn main() {
                 sync::cached_project,
                 sync::order_issues,
                 sync::set_issue_read,
+                review::inbox,
+                review::mark_reviewed,
                 sync::move_issue,
                 sync::edit_issue,
                 sync::create_issue,

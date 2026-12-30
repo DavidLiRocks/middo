@@ -13,6 +13,8 @@ export type Issue = {
   closed: boolean;
   unread?: boolean;
   revision?: string;
+  review_revision?: string | null;
+  reviewed?: boolean;
   milestone?: string;
   milestone_id?: number | null;
 };
@@ -64,6 +66,14 @@ export type Saved = {
   refreshed: number | null;
 };
 export type Provider = "GitHub" | "GitLab";
+export type InboxRow = Pick<
+  Issue,
+  "number" | "title" | "updated" | "closed"
+> & {
+  project: number | string;
+  issue: number;
+  reason: "New" | "Changed" | "Changed since review";
+};
 export type Entry = {
   key: string;
   created: string;
@@ -94,6 +104,9 @@ export type ProjectChange =
   | { kind: "up" | "down" | "remove" | "unlink" }
   | { kind: "rename"; alias: string };
 export const workspace = {
+  inbox: () => invoke<InboxRow[]>("inbox"),
+  review: (action: Displayed & { review_revision: string }) =>
+    invoke<void>("mark_reviewed", { action }),
   cachedActivity: (project: number, issue: number) =>
     invoke<Entry[] | null>("cached_activity", { project, issue }),
   refreshActivity: (target: Displayed) =>

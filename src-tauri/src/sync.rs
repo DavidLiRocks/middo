@@ -505,6 +505,8 @@ fn moves_require_the_displayed_revision_and_a_different_project_milestone() {
             issue: serde_json::from_value(json!({"id":910,"number":7,"title":"Issue","body":"","author":"a",
               "closed":false,"milestone_id":42,"labels":[],"assignees":[],"created":"a","updated":"b","url":"url"})).unwrap(),
             revision: "displayed".into(),
+            review_revision:None,
+            reviewed:false,
             position: None,
             unread:false,
         }],

@@ -27,6 +27,7 @@ pub async fn open(path: &Path) -> Result<SqlitePool, &'static str> {
         .await
         .map_err(|_| concat!(env!("APP_NAME"), " database migration failed."))?;
     upgrade_read_state(&pool).await.map_err(|_| DB)?;
+    crate::review::upgrade(&pool).await.map_err(|_| DB)?;
     Ok(pool)
 }
 
@@ -147,7 +148,9 @@ pub async fn set_read(
 pub async fn cached(pool: &SqlitePool, id: i64) -> sqlx::Result<CachedProject> {
     let mut tx = pool.begin().await?;
     let issues = sqlx::query_as(
-        "SELECT payload,revision,unread,p.position FROM issue_read_status i
+        "SELECT payload,revision,unread,p.position,r.current_revision,
+            r.reviewed IS NOT NULL AND r.reviewed=r.current_revision FROM issue_read_status i
+            LEFT JOIN review_state r ON r.project=i.project AND r.remote_id=i.remote_id
             LEFT JOIN issue_positions p ON p.project=i.project AND p.issue=i.remote_id
             AND p.milestone IS json_extract(i.payload,'$.milestone_id')
             AND p.closed=json_extract(i.payload,'$.closed') WHERE i.project=?",
@@ -156,12 +159,16 @@ pub async fn cached(pool: &SqlitePool, id: i64) -> sqlx::Result<CachedProject> {
     .fetch_all(&mut *tx)
     .await?
     .into_iter()
-    .map(|(Json(issue), revision, unread, position)| CachedIssue {
-        issue,
-        revision,
-        unread,
-        position,
-    })
+    .map(
+        |(Json(issue), revision, unread, position, review_revision, reviewed)| CachedIssue {
+            issue,
+            revision,
+            review_revision,
+            reviewed,
+            unread,
+            position,
+        },
+    )
     .collect();
     let milestones=sqlx::query_scalar("SELECT payload FROM milestones WHERE project=? ORDER BY json_extract(payload,'$.closed'),remote_id").bind(id).fetch_all(&mut *tx).await?.into_iter().map(|Json(v)|v).collect();
     tx.commit().await?;
@@ -258,7 +265,9 @@ pub async fn save(
             .execute(&mut *tx)
             .await?;
     }
+    let initial = full && crate::review::begin_baseline(&mut tx, id).await?;
     for issue in &data.issues {
+        crate::review::record(&mut tx, id, issue, initial).await?;
         sqlx::query("INSERT OR REPLACE INTO issues VALUES(?,?,?,?)")
             .bind(id)
             .bind(issue.id)
@@ -431,12 +440,25 @@ fn upgrade_only_seeds_completed_projects() {
             .execute(&db)
             .await
             .unwrap();
+        sqlx::raw_sql(include_str!("../migrations/0003_project_settings.sql"))
+            .execute(&db)
+            .await
+            .unwrap();
+        sqlx::raw_sql(include_str!("../migrations/0007_review.sql"))
+            .execute(&db)
+            .await
+            .unwrap();
         sqlx::raw_sql(include_str!("../migrations/0005_issue_positions.sql"))
             .execute(&db)
             .await
             .unwrap();
         upgrade_read_state(&db).await.unwrap();
+        crate::review::upgrade(&db).await.unwrap();
         let row = cached(&db, completed).await.unwrap().issues.remove(0);
+        assert!(row.review_revision.is_some() && !row.reviewed);
+        assert!(cached(&db, pending).await.unwrap().issues[0]
+            .review_revision
+            .is_none());
         assert!(!row.unread);
         assert!(cached(&db, pending).await.unwrap().issues[0].unread);
         set_read(&db, completed, 3, &row.revision, false)

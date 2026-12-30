@@ -523,6 +523,19 @@ pre code {
 .connection.editor {
   width: min(660px, 92vw);
 }
+.reviewQueue[open] {
+  display: flex;
+  flex-direction: column;
+}
+.inboxItem {
+  padding: 12px 8px;
+  text-align: left;
+  width: 100%;
+  border-bottom: 1px solid var(--line);
+}
+.inboxItem small {
+  margin-top: 5px;
+}
 .editor label {
   display: block;
   margin-top: 12px;

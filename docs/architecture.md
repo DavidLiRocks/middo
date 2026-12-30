@@ -76,6 +76,10 @@ Migration 0002 adds a revision to each cached issue. Rust backfills existing row
 
 Both personal tables reference projects directly and survive cache replacement. The issue_read_status view compares the last read fingerprint to the cached revision for both list dots and sidebar totals. An explicit unread removes the read record. The set_issue_read command checks project, issue ID and displayed revision under a SQLite write lock. A mismatch rejects the write and the UI reloads local data. No provider request is involved.
 
+## Review Inbox
+
+Migration 0007 separates first-snapshot baselines from explicit reviews. The `review` module seeds upgraded projects with a committed sync row. Every issue upsert stores the current review fingerprint in the sync transaction. The `review_inbox` view joins current issues to active memberships and compares content to the last explicit review or the initial baseline. `inbox` returns summary rows without descriptions. `mark_reviewed` stores the displayed fingerprints locally. React opens a result by project and stable issue ID, clears filters, expands the actual cached milestone and focuses the issue.
+
 The useReading hook schedules local actions only on deliberate selection. It cancels the timer on selection or revision changes, window blur, hidden documents and explicit actions. Returning focus starts a fresh one-second interval. Read changes invalidate the selected cache and project summaries.
 
 ## Planned seams

@@ -53,6 +53,13 @@ pub struct Entry {
 }
 
 impl Issue {
+    pub fn review_revision(&self) -> String {
+        use sha2::{Digest, Sha256};
+        let bytes = serde_json::to_vec(&(&self.title, &self.body, self.closed, &self.reason))
+            .expect("review revision contains only JSON primitives");
+        format!("review:v1:{:x}", Sha256::digest(bytes))
+    }
+
     pub fn read_revision(&self) -> String {
         use sha2::{Digest, Sha256};
         let mut labels: Vec<_> = self.labels.iter().map(|l| (l.id, &l.name)).collect();
@@ -83,6 +90,8 @@ pub struct CachedIssue {
     #[serde(flatten)]
     pub issue: Issue,
     pub revision: String,
+    pub review_revision: Option<String>,
+    pub reviewed: bool,
     pub unread: bool,
     pub position: Option<i64>,
 }

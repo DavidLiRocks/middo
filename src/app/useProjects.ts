@@ -15,12 +15,13 @@ import {
   type Selection,
   type AddFailure,
   type Issue,
+  type InboxRow,
   type IssueDetails,
   type Created,
   type Milestone,
   type MilestoneDraft,
 } from "../lib/projects";
-import { projects } from "../fixtures/projects";
+import { projects, sampleInbox, sampleRevision } from "../fixtures/projects";
 
 const refreshMs = { active: 60_000, inactive: 300_000 };
 const local = {
@@ -39,6 +40,8 @@ export function useProjects() {
   const client = useQueryClient();
   const [selected, select] = useState<number | string>();
   const [samples, setSamples] = useState(projects);
+  const [reviewed, setReviewed] = useState<Record<string, string>>({});
+  const [jump, setJump] = useState<InboxRow>();
   const [moving, setMoving] = useState<number>();
   const [paused, setPaused] = useState(new Set<string>());
   const [blocked, setBlocked] = useState(new Set<Provider>());
@@ -60,6 +63,12 @@ export function useProjects() {
     enabled: live,
   });
   const saved = list.data ?? [];
+  const inbox = useQuery({
+    ...local,
+    queryKey: ["inbox"],
+    queryFn: workspace.inbox,
+    enabled: saved.length > 0,
+  });
   const active = saved.find((p) => p.id === selected) ?? saved[0];
   const showSamples =
     !native ||
@@ -96,6 +105,7 @@ export function useProjects() {
     if (active && selected === undefined) select(active.id);
   }, [active, selected]);
   async function reload() {
+    void client.invalidateQueries({ queryKey: ["inbox"] });
     await client.invalidateQueries(
       { queryKey: ["projects"] },
       { throwOnError: true },
@@ -153,6 +163,7 @@ export function useProjects() {
           await Promise.all([
             client.invalidateQueries({ queryKey: ["cached", id] }),
             client.invalidateQueries({ queryKey: ["projects"] }),
+            client.invalidateQueries({ queryKey: ["inbox"] }),
           ]);
           return outcome;
         },
@@ -201,6 +212,30 @@ export function useProjects() {
     : showSamples
       ? (samples.find((p) => p.repo === selected) ?? samples[0])
       : undefined;
+  async function review(row: Issue) {
+    if (showSamples && project) {
+      setReviewed((old) => ({
+        ...old,
+        [project.repo + "/" + row.number]: sampleRevision(row),
+      }));
+      return;
+    }
+    if (!active || !row.id || !row.revision || !row.review_revision)
+      throw "Refresh this issue before reviewing.";
+    await workspace.review({
+      project: active.id,
+      issue: row.id,
+      revision: row.revision,
+      review_revision: row.review_revision,
+    });
+    await Promise.all([
+      client.invalidateQueries(
+        { queryKey: ["cached", active.id] },
+        { throwOnError: true },
+      ),
+      client.invalidateQueries({ queryKey: ["inbox"] }, { throwOnError: true }),
+    ]);
+  }
   async function orderIssues(rows: Issue[]) {
     if (active) {
       await workspace.order(
@@ -418,7 +453,31 @@ export function useProjects() {
     project,
     active,
     saved,
-    select,
+    samples,
+    review,
+    isReviewed: (i: Issue) =>
+      showSamples
+        ? reviewed[project?.repo + "/" + i.number] === sampleRevision(i)
+        : !!i.reviewed,
+    inbox: showSamples
+      ? sampleInbox(samples, reviewed)
+      : (inbox.data ?? []).filter((row) =>
+          saved.some((p) => p.id === row.project),
+        ),
+    inboxError: !showSamples && inbox.isError,
+    inboxLoading: !showSamples && inbox.isLoading,
+    retryInbox: () => inbox.refetch(),
+    jump,
+    finishJump: () => setJump(undefined),
+    cacheReady: !active || cache.isFetched,
+    openInboxRow: (row: InboxRow) => {
+      setJump(row);
+      select(row.project);
+    },
+    select: (id: number | string) => {
+      setJump(undefined);
+      select(id);
+    },
     add,
     move,
     create,

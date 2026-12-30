@@ -74,15 +74,35 @@ export function Reader({
   issue: i,
   children,
   reading,
+  review,
   move,
   edit,
 }: {
   issue: Issue;
   children?: ReactNode;
   reading?: { toggle?: () => void; pending: boolean; error?: string };
+  review?: { current: boolean; mark: () => Promise<void> };
   move?: () => void;
   edit?: () => void;
 }) {
+  const [reviewing, setReviewing] = useState(false);
+  const [error, setError] = useState("");
+  async function mark() {
+    if (!review || reviewing || review.current) return;
+    setReviewing(true);
+    setError("");
+    try {
+      await review.mark();
+    } catch (e) {
+      setError(
+        typeof e === "string"
+          ? e
+          : "Could not reload review status. Reopen the issue.",
+      );
+    } finally {
+      setReviewing(false);
+    }
+  }
   return (
     <article>
       <div className="bar">
@@ -159,7 +179,23 @@ export function Reader({
                 @{a}
               </span>
             ))}
+            {review && (
+              <button
+                className="ml-auto"
+                title="Local to this device"
+                aria-disabled={review.current || reviewing}
+                onClick={mark}
+              >
+                <Check />
+                {reviewing
+                  ? "Saving…"
+                  : review.current
+                    ? "Reviewed"
+                    : "Mark reviewed"}
+              </button>
+            )}
           </div>
+          {error && <p role="alert">{error}</p>}
           <RichText body={i.body} />
           {children}
         </div>

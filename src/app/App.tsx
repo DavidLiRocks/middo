@@ -26,7 +26,7 @@ import {
   X,
   Milestone,
 } from "lucide-react";
-import { projects } from "../fixtures/projects";
+import { ReviewInbox } from "../components/ReviewInbox";
 import {
   providerOf,
   type Project,
@@ -92,6 +92,7 @@ function Sidebar({ model }: { model: Model }) {
   return (
     <aside>
       <div className="scroll">
+        {current && <ReviewInbox model={model} />}
         {saved.length > 0 && <h2>Projects</h2>}
         {saved.map((p, i) => (
           <div className="projectRow" key={p.id}>
@@ -134,7 +135,7 @@ function Sidebar({ model }: { model: Model }) {
         )}
         {model.showSamples && <h2>Sample projects</h2>}
         {model.showSamples &&
-          projects.map((p, index) => {
+          model.samples.map((p, index) => {
             const Icon = [Layers, Radio, Shapes][index];
             const count = p.issues.filter((i) => i.unread).length;
             return (
@@ -350,6 +351,37 @@ function Workspace({
       pick(selected.id ?? selected.number);
   }, [selected, selection]);
   const reading = useReading(model.active?.id, selected);
+  useEffect(() => {
+    const target = model.jump;
+    if (
+      !target ||
+      !model.cacheReady ||
+      target.project !== (model.active?.id ?? project.repo)
+    )
+      return;
+    model.finishJump();
+    const issue = project.issues.find(
+      (i) => (i.id ?? i.number) === target.issue,
+    );
+    if (!issue) {
+      setOrderError("This issue is no longer cached. Refresh the project.");
+      return;
+    }
+    setOrderError("");
+    search("");
+    filterBy("All");
+    prefs.fold(
+      project.repo +
+        "/" +
+        (model.active
+          ? (issue.milestone_id ?? "none")
+          : (issue.milestone ?? "none")),
+      false,
+    );
+    pick(issue.id ?? issue.number);
+    setFocusNumber(issue.number);
+    reading.open(issue);
+  }, [model, project, prefs, reading]);
   async function reorder(
     issue: Issue,
     { number, after }: { number: number; after: boolean },
@@ -724,6 +756,14 @@ function Workspace({
             issue={selected}
             edit={connected ? () => setEditing(selected) : undefined}
             reading={reading}
+            review={
+              model.showSamples || selected.review_revision
+                ? {
+                    current: model.isReviewed(selected),
+                    mark: () => model.review(selected),
+                  }
+                : undefined
+            }
             move={canMove ? () => setChoice({ issue: selected }) : undefined}
           >
             <Activity

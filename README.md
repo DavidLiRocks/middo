@@ -2,7 +2,7 @@
 
 Middo is a keyboard-friendly desktop reader for GitHub and GitLab issues. Switch repositories, scan open and closed issues by milestone, and read the original Markdown alongside the list. After the first sync, you can keep reading offline and see which issues changed when you reconnect.
 
-**Early development.** Middo reads from GitHub.com, GitLab.com and self-managed GitLab and keeps read status on your device. It excludes pull and merge requests. You can create, edit and move issues between milestones. Explicit review and a cross-project inbox are [planned](docs/roadmap.md). [Native testing](docs/phase-1-validation.md) has focused on macOS. Windows and Linux still need validation.
+**Early development.** Middo reads from GitHub.com, GitLab.com and self-managed GitLab and keeps read and review status on your device. It excludes pull and merge requests. You can create, edit and move issues between milestones. [Native testing](docs/phase-1-validation.md) has focused on macOS. Windows and Linux still need validation.
 
 ## Open Middo on macOS
 
@@ -58,6 +58,8 @@ The development workspace starts empty. It never imports release credentials or 
 Search by name or path, or paste a repository’s HTTPS URL. Check the projects you want to follow, then confirm the count with **Add**. Only those projects sync. Sample data disappears when you add the first project and returns when you remove the last. Use **+ Add project** to choose more later. No local checkout is required.
 
 The first complete sync marks existing issues read. After that, new or changed issues get a dot. Select one and keep the window focused for a second to mark it read, or use the reader toolbar.
+
+Open **Review Inbox** to find new or changed issue content across repositories. **Mark reviewed** clears the displayed revision locally, even offline. Reading alone doesn't dismiss it. See the [guide](docs/guide.md#review-inbox) for details.
 
 Use **+** to create an issue or the pencil beside an issue number to edit its title, Markdown, labels and assignees. Provider writes require explicit submission and permission. Use **Issues — Read and write** on GitHub or `api` on GitLab only if you need these features. Read-only tokens still work for browsing.
 

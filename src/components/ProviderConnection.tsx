@@ -347,8 +347,9 @@ export function ProviderConnection(props: Props) {
                     <p>
                       On that site, go to Edit profile → Access → Personal
                       access tokens. Choose <strong>read_api</strong> for
-                      reading or <strong>api</strong> to move issues between
-                      milestones (Legacy token, if prompted).
+                      reading and local review or <strong>api</strong> to write
+                      issues, milestones or comments (Legacy token, if
+                      prompted).
                     </p>
                   ) : (
                     <>
@@ -359,9 +360,10 @@ export function ProviderConnection(props: Props) {
                         repositories you want to browse.
                       </p>
                       <p>
-                        Set Issues and Metadata to Read-only for reading. To
-                        move issues between milestones, set Issues to Read and
-                        write. Organization access may require approval.
+                        Set Issues and Metadata to Read-only for reading and
+                        local review. To write issues, milestones or comments,
+                        set Issues to Read and write. Organization access may
+                        require approval.
                       </p>
                     </>
                   )}

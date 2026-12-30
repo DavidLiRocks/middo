@@ -30,6 +30,12 @@ Project settings support local display names, persistent ordering and confirmed 
 
 **Comments and activity.** Read cached timelines and post comments or quoted replies. Provider behavior has synthetic coverage; live posting remains unverified.
 
-**Phase 2.** Add revision-aware review, a derived Review Inbox and copying issue context as Markdown.
+**Review Inbox.** Local revision-aware review and cross-project navigation work from the cache. Synthetic tests cover same-number issues across providers, baseline upgrades and changes during review.
+
+**macOS sample validation.** Packaged desktop sessions covered keyboard reordering, editing and creating issues, creating a milestone without losing issue selection, quoting a comment and returning to it, and opening and reviewing a result in another project. The inbox count changed independently of the unread count. No provider writes were used for these checks.
+
+**Local upgrade validation.** The rebuilt Mac workspace reopened with two saved projects, cached issues, no sample projects and the new controls visible. The frontend suite passed 61 tests. Rust passed 40 tests in both default and local-workspace configurations, with the optional OS keyring round trip skipped. This checks local behavior, not live write permissions or provider acceptance.
+
+**Phase 2 remaining.** Copy issue context as Markdown.
 
 **Later.** Consider starred project discovery, sidebar groups and pinning, more authentication methods, threaded discussions, related issues, pull and merge requests, diffs, mobile and optional personal data sync.

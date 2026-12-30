@@ -1,6 +1,6 @@
 # Domain contract
 
-Rust normalizes provider issues and milestones. SQLite separates project membership, cache rows and sync metadata. Read state is local to each project and stable issue ID. Review remains planned for Phase 2.
+Rust normalizes provider issues and milestones. SQLite separates project membership, cache rows and sync metadata. Read and review state are local to each project and stable issue ID.
 
 - A workspace belongs to one launch profile. The sample build has no persistent project or credential access. Local, live development and release have independent project databases. Only live development and release use Middo keyring services, one per profile. There is no import, lookup fallback or shared read history between profiles.
 - In a persistent workspace, display samples only after confirming there are no saved projects. Membership, not account connection, network availability or issue count, determines whether samples are visible.
@@ -31,8 +31,8 @@ Issue edits are bound to the project, stable issue ID and displayed revision. Co
 
 Execution is open or closed. Reading compares the last read revision to current content. Review is absent, current or changed since review.
 
-Rust hashes a fixed JSON tuple with SHA-256 and prefixes the result with `read:v1:`. In order, the fields are title, body, closed flag, state reason, milestone ID, sorted label ID/name pairs and sorted lowercased assignee logins. The current GitHub adapter stores logins, so an account rename may appear as an assignment change. Label colors, timestamps, reactions and collection order have no effect. A future review fingerprint will cover only title, body, execution and reason.
+Rust hashes a fixed JSON tuple with SHA-256 and prefixes the result with `read:v1:`. In order, the fields are title, body, closed flag, state reason, milestone ID, sorted label ID/name pairs and sorted lowercased assignee logins. The current GitHub adapter stores logins, so an account rename may appear as an assignment change. Label colors, timestamps, reactions and collection order have no effect. The `review:v1:` fingerprint uses the same encoding for just the title, body, closed flag and state reason.
 
-Only a successful complete baseline marks historical issues read. Leave them unreviewed. New issues and read-relevant changes are unread. Allow explicit read/unread and delayed read on dwell so quick traversal has no side effects. In Phase 2, explicit review will record both fingerprints from the displayed snapshot even if a newer revision arrived.
+Only a successful complete baseline marks historical issues read. Leave them unreviewed. New issues and read-relevant changes are unread. Allow explicit read/unread and delayed read on dwell so quick traversal has no side effects. Explicit review records both displayed fingerprints even if a newer revision arrived. It does not change the read flag or replace a newer current review.
 
-The future cross-project inbox derives from post-baseline arrivals, unreviewed content changes and changed reviews. Exclude untouched history. Reading alone never clears an entry. Reviewing current content clears it without accepting code or closing the issue.
+The cross-project inbox derives from post-baseline arrivals, unreviewed content changes and changed reviews. Exclude untouched history. Reading alone never clears an entry. Reviewing current content clears it without accepting code or closing the issue. Upgrades baseline the last complete cache. Removing membership hides rows but keeps review history for re-addition.

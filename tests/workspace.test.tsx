@@ -371,6 +371,114 @@ it("keeps cached activity inert on failure and binds comments to the displayed r
   expect(screen.getByDisplayValue("A draft")).toBeTruthy();
 });
 
+it("opens a sample inbox result by keyboard, reviews it and resurfaces edited content", async () => {
+  const user = userEvent.setup();
+  const mark = vi.spyOn(workspace, "review");
+  const inbox = vi.spyOn(workspace, "inbox");
+  render(<App />);
+  const button = screen.getByLabelText("Review Inbox");
+  expect(screen.getByTitle("Needs review").textContent).toBe("4");
+  await user.click(button);
+  expect(document.activeElement).toBe(screen.getByLabelText("Search inbox"));
+  await user.keyboard("Beacon{ArrowDown}{Enter}");
+  await screen.findByRole("heading", { name: "Group alerts by service" });
+  await waitFor(() =>
+    expect(document.activeElement?.textContent).toContain("Group alerts"),
+  );
+  expect(screen.getByTitle("Needs review").textContent).toBe("4");
+  await user.click(screen.getByText("Mark reviewed"));
+  expect(screen.getByTitle("Needs review").textContent).toBe("3");
+  await user.click(screen.getByLabelText("Edit issue"));
+  await user.type(screen.getByLabelText("Title"), " again");
+  await user.click(screen.getByText("Save changes"));
+  expect(screen.getByTitle("Needs review").textContent).toBe("4");
+  await user.click(button);
+  expect(screen.getByText(/Beacon · #91 · Changed since review/)).toBeTruthy();
+  await user.click(screen.getByLabelText("Close inbox"));
+  await waitFor(() => expect(document.activeElement).toBe(button));
+  expect(mark).not.toHaveBeenCalled();
+  expect(inbox).not.toHaveBeenCalled();
+});
+
+it("jumps across disconnected projects with the same issue number and reviews only the displayed copy", async () => {
+  mockDesktop();
+  const user = userEvent.setup();
+  const saved = [
+    {
+      id: 1,
+      name: "org/maps",
+      host: "github.com",
+      remote_id: 817,
+      unread: 0,
+      refreshed: 1,
+    },
+    {
+      id: 2,
+      name: "org/maps",
+      host: "https://git.test",
+      remote_id: 817,
+      unread: 0,
+      refreshed: 1,
+    },
+  ];
+  vi.spyOn(workspace, "list").mockResolvedValue(saved);
+  vi.spyOn(workspace, "sync").mockResolvedValue("disconnected");
+  let reviewed = false;
+  vi.spyOn(workspace, "inbox").mockImplementation(async () =>
+    reviewed
+      ? []
+      : [
+          {
+            project: 2,
+            issue: 92,
+            number: 5,
+            closed: false,
+            title: "GitLab entry",
+            updated: "2026-01-01",
+            reason: "New",
+          },
+        ],
+  );
+  vi.spyOn(workspace, "cached").mockImplementation(async (id) => ({
+    issues: [
+      {
+        ...projects[0].issues[0],
+        id: 92,
+        number: 5,
+        revision: "read-5",
+        unread: false,
+        review_revision: "review-5",
+        reviewed: id === 2 && reviewed,
+        title: id === 2 ? "GitLab entry" : "GitHub entry",
+        milestone_id: id === 2 ? 42 : null,
+        milestone: id === 2 ? "Closed release" : undefined,
+      },
+    ],
+    milestones: [{ id: 42, name: "Closed release", closed: true }],
+  }));
+  const mark = vi.spyOn(workspace, "review").mockImplementation(async () => {
+    reviewed = true;
+  });
+  render(<App />);
+  await screen.findByRole("heading", { name: "GitHub entry" });
+  await user.click(screen.getByLabelText("Review Inbox"));
+  await user.click(await screen.findByText(/git.test\/org\/maps · #5/));
+  await screen.findByRole("heading", { name: "GitLab entry" });
+  await waitFor(() =>
+    expect(document.activeElement?.textContent).toContain("GitLab entry"),
+  );
+  await user.click(screen.getByText("Mark reviewed"));
+  expect(mark).toHaveBeenCalledWith({
+    project: 2,
+    issue: 92,
+    revision: "read-5",
+    review_revision: "review-5",
+  });
+  await screen.findByText("Reviewed");
+  await user.click(screen.getByLabelText("Review Inbox"));
+  await screen.findByText("Nothing needs review.");
+});
+
 function mockDesktop(
   profile: "sample" | "liveDev" | "local" | "release" = "release",
 ) {
