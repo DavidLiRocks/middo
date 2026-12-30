@@ -4,6 +4,8 @@ use serde::{Deserialize, Serialize};
 use std::future::Future;
 use tokio::sync::{OnceCell, RwLock};
 
+mod cli;
+
 const STORAGE: &str =
     "Cannot access the OS credential store. Check permissions or unlock it, then retry.";
 
@@ -97,8 +99,14 @@ impl Session {
     }
 
     async fn access(&self) -> Result<Option<&Access>, &'static str> {
-        self.load(self.provider.keyring(|e| optional(e.get_password())))
-            .await
+        self.load(async {
+            if crate::PROFILE.uses_keyring() {
+                self.provider.keyring(|e| optional(e.get_password())).await
+            } else {
+                Ok(None)
+            }
+        })
+        .await
     }
 
     pub async fn project_access(&self, host: &str) -> Result<Option<&Access>, &'static str> {
@@ -218,33 +226,61 @@ pub async fn provider_connect(
     token: String,
     site: Option<String>,
 ) -> Result<Discovery, &'static str> {
+    connect(provider, Some(token), site).await
+}
+
+#[tauri::command]
+pub async fn provider_connect_cli(
+    provider: Provider,
+    site: Option<String>,
+) -> Result<Discovery, &'static str> {
+    if *crate::PROFILE != crate::Profile::Local {
+        return Err("CLI connections require Middo Local.");
+    }
+    connect(provider, None, site).await
+}
+
+async fn connect(
+    provider: Provider,
+    token: Option<String>,
+    site: Option<String>,
+) -> Result<Discovery, &'static str> {
     let mut session = provider.lock().write().await;
+    let site = match provider {
+        Provider::Github => None,
+        Provider::Gitlab => Some(gitlab::Site::parse(site.as_deref().unwrap_or_default())?),
+    };
+    let token = match token {
+        Some(token) => token,
+        None => cli::token(site.as_ref()).await?,
+    };
     let token = token.trim();
     if !valid_token(token) {
         return Err("Enter a personal access token without spaces or line breaks.");
     }
-    let (result, access) = match provider {
-        Provider::Github => (
+    let (result, access) = match site {
+        None => (
             github::discover(token).await?,
             Access::Github(token.to_owned()),
         ),
-        Provider::Gitlab => {
-            let site = gitlab::Site::parse(site.as_deref().unwrap_or_default())?;
+        Some(site) => {
             let result = gitlab::discover(&site, token).await?;
             (result, Access::Gitlab(site, token.to_owned()))
         }
     };
-    let credential = match &access {
-        Access::Github(token) => token.clone(),
-        Access::Gitlab(site, token) => serde_json::to_string(&GitlabCredential {
-            site: site.as_str().to_owned(),
-            token: token.clone(),
-        })
-        .map_err(|_| STORAGE)?,
-    };
-    provider
-        .keyring(move |e| e.set_password(&credential))
-        .await?;
+    if crate::PROFILE.uses_keyring() {
+        let credential = match &access {
+            Access::Github(token) => token.clone(),
+            Access::Gitlab(site, token) => serde_json::to_string(&GitlabCredential {
+                site: site.as_str().to_owned(),
+                token: token.clone(),
+            })
+            .map_err(|_| STORAGE)?,
+        };
+        provider
+            .keyring(move |e| e.set_password(&credential))
+            .await?;
+    }
     session.replace(Some(access));
     Ok(result)
 }
@@ -252,9 +288,11 @@ pub async fn provider_connect(
 #[tauri::command]
 pub async fn provider_disconnect(provider: Provider) -> Result<(), &'static str> {
     let mut session = provider.lock().write().await;
-    provider
-        .keyring(|e| optional(e.delete_credential()))
-        .await?;
+    if crate::PROFILE.uses_keyring() {
+        provider
+            .keyring(|e| optional(e.delete_credential()))
+            .await?;
+    }
     session.replace(None);
     Ok(())
 }

@@ -111,7 +111,9 @@ import { desktop, github, gitlab } from "../src/lib/native";
 import { workspace, type Saved } from "../src/lib/projects";
 import { waitFor } from "@testing-library/react";
 
-function mockDesktop(profile: "sample" | "liveDev" | "release" = "release") {
+function mockDesktop(
+  profile: "sample" | "liveDev" | "local" | "release" = "release",
+) {
   vi.spyOn(desktop, "available").mockReturnValue(true);
   return vi.spyOn(desktop, "info").mockResolvedValue({
     version: "0.1.0",
@@ -146,6 +148,25 @@ it("keeps the workspace closed if native metadata fails", async () => {
   await screen.findByText("Desktop info unavailable");
   expect(screen.queryByRole("button", { name: "Add project" })).toBeNull();
   expect(list).not.toHaveBeenCalled();
+  expect(screen.queryByText("Sample projects")).toBeNull();
+});
+
+it("waits for a confirmed empty workspace before showing any samples", async () => {
+  const user = userEvent.setup();
+  mockDesktop("local");
+  vi.spyOn(workspace, "list")
+    .mockRejectedValueOnce("Cannot load saved projects")
+    .mockResolvedValue([]);
+  render(<App />);
+  expect(screen.queryByText("Sample projects")).toBeNull();
+  await screen.findByText("Cannot load saved projects");
+  expect(screen.getByText("v0.1.0 · macos · Local")).toBeTruthy();
+  expect(screen.queryByText("Sample data")).toBeNull();
+  expect(screen.queryByText("Atlas")).toBeNull();
+  expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
+  await user.click(screen.getByText("Retry"));
+  await screen.findByText("Sample projects");
+  expect(screen.getByText("Atlas")).toBeTruthy();
 });
 
 it("waits for explicit live development before opening its workspace", async () => {
@@ -211,15 +232,21 @@ it("adds a discovered repository, keeps cached issues through a failed refresh a
     )
     .mockResolvedValue("synced");
   render(<App />);
+  await user.click(await screen.findByText("Beacon"));
   await user.click(await screen.findByRole("button", { name: "GitHub" }));
   await user.click(await screen.findByRole("checkbox", { name: "org/live" }));
+  expect(screen.getByText("Sample projects")).toBeTruthy();
   await user.click(screen.getByText("Add 1 project"));
   expect(workspace.add).toHaveBeenCalledWith("github.com", 77);
   await screen.findByRole("heading", { name: "Cached issue" });
+  expect(screen.queryByText("Sample projects")).toBeNull();
+  expect(screen.queryByText("Beacon")).toBeNull();
+  expect(screen.queryByText("Sample data")).toBeNull();
   expect(sync).toHaveBeenCalledWith(5, false);
   expect(screen.queryByLabelText("Unread")).toBeNull();
   fail("Network unavailable");
   await screen.findByText("Network unavailable");
+  expect(screen.queryByText("Sample projects")).toBeNull();
   expect(screen.getByRole("heading", { name: "Cached issue" })).toBeTruthy();
   cache.mockResolvedValue({
     ...base,
@@ -336,6 +363,14 @@ it("keeps the reader selected through organization and confirms removal before s
   expect(screen.getByTitle("team/two").getAttribute("aria-pressed")).toBe(
     "true",
   );
+  expect(screen.queryByText("Sample projects")).toBeNull();
+  await user.click(screen.getByLabelText("Settings for team/two"));
+  await user.click(screen.getByText("Remove project…"));
+  await user.click(screen.getByText("Remove from Middo"));
+  await screen.findByText("Sample projects");
+  expect(screen.getByText("Atlas")).toBeTruthy();
+  expect(screen.getByText("Sample data")).toBeTruthy();
+  expect(screen.queryByTitle("team/two")).toBeNull();
 });
 
 it("links only a chosen matching remote, opens it by project ID and unlinks locally", async () => {
@@ -607,6 +642,7 @@ it("pauses a denied provider across focus changes and retries only the saved sit
   ]);
   await user.click(screen.getByText("project-3"));
   await screen.findByText("GitLab disconnected · Cached data");
+  expect(screen.queryByText("Sample projects")).toBeNull();
   expect(screen.getByRole("heading", { name: "Cached trail" })).toBeTruthy();
 });
 

@@ -46,7 +46,7 @@ function tauri(...args: string[]) {
 }
 
 export function desktop(command: string, binary?: string) {
-  if (command === "dev" || command === "sample") {
+  if (command === "dev" || command === "sample" || command === "local") {
     if (process.platform === "darwin") {
       // GUI terminals may not have sourced rustup's shell environment.
       const cargoHome = process.env.CARGO_HOME || join(homedir(), ".cargo");
@@ -58,13 +58,22 @@ export function desktop(command: string, binary?: string) {
     if (command === "dev") return tauri("dev");
     if (process.platform !== "darwin")
       throw new Error("Building a macOS app requires a Mac.");
+    const local = command === "local";
     return tauri(
       "build",
       "--debug",
+      ...(local ? ["--features", "local-workspace"] : []),
       "--bundles",
       "app",
       "--config",
-      JSON.stringify({ identifier: "app.middo.desktop.sample" }),
+      JSON.stringify(
+        local
+          ? {
+              identifier: "app.middo.desktop.local",
+              productName: "Middo Local",
+            }
+          : { identifier: "app.middo.desktop.sample" },
+      ),
     );
   }
   if (process.platform !== "darwin") {

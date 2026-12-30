@@ -4,6 +4,8 @@
 
 **Local launch.** `pnpm dev` opens the desktop sample by default. `pnpm build:mac:sample` builds a standalone sample app for Finder. The browser preview remains available through `pnpm dev:web`.
 
+**Standalone Mac workspace.** `pnpm build:mac:local` builds Middo Local with its own offline cache and session-only credentials. Users can connect with a PAT or explicitly use a CLI login, then filter discovered projects by repository URL. Samples disappear on first add and return on last removal.
+
 **Phase 1 in progress.** GitHub.com PAT setup, OS credential storage, account validation and searchable repository discovery are implemented for one connection. Users can add discovered repositories as durable projects. SQLite caches issues and milestones with manual and scheduled refresh. Local revision-aware read state includes initial baselines, delayed reading, explicit controls and per-project unread totals.
 
 Project settings support local display names, persistent ordering and confirmed removal. GitHub projects also support optional checkout links with remote selection and desktop actions.
@@ -14,7 +16,7 @@ Project settings support local display names, persistent ordering and confirmed 
 
 **Development isolation.** Desktop development defaults to samples. Explicit live development has separate credentials and storage. macOS smoke checks verified sample navigation without an open project database, a separate empty live development database, and refusal to launch the signed workflow without an identity. The signing commands have automated coverage with simulated identities. Signing with actual Apple certificates and checking Keychain authorization across rebuilds still require validation.
 
-**Phase 1 validation.** [macOS live-account checks](phase-1-validation.md) covered GitHub repository discovery, synchronization, reading, project management and local checkout actions. A separate macOS smoke test with synthetic GitLab responses covered selection, addition, issue and milestone display, manual refresh and unread persistence across restart. Remaining checks include GitHub fine-grained PAT restoration, GitLab sync and restoration with a live PAT, and native validation on Windows and Linux.
+**Phase 1 validation.** [macOS live-account checks](phase-1-validation.md) covered GitHub and self-managed GitLab discovery, synchronization, manual refresh, cached reading after restart and reconnection. GitHub checks also covered project management and local checkout actions. Remaining checks include keyring restoration with a GitHub fine-grained PAT and a self-managed GitLab PAT, and native validation on Windows and Linux.
 
 **Phase 2.** Add safe issue and milestone mutations, drag between milestones, revision-aware review, a derived Review Inbox and copying issue context as Markdown.
 

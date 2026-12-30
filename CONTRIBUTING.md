@@ -34,7 +34,9 @@ From the repository root, run `pnpm install --frozen-lockfile` and then `pnpm de
 
 Tauri runs `pnpm dev:web` internally to serve the frontend on port 1420. To use the browser preview without Rust or native commands, run `pnpm dev:web` on its own. Stop one server before starting the other.
 
-For real sync, stop the sample session and run `pnpm dev:live` (macOS setup below). Check for **Dev** next to the platform before connecting a test account. Both provider entries and the SQLite database use `app.middo.desktop.dev`, separate from `app.middo.desktop` in release builds. Quit and run `pnpm dev` to return to fixtures. To read existing projects, launch the release app. Do not copy credentials or databases between profiles.
+For standalone macOS sync without a development identity, run `pnpm build:mac:local` and open `src-tauri/target/debug/bundle/macos/Middo Local.app`. Check for **Local** next to the platform. This packaged debug build enables `local-workspace` and uses `app.middo.desktop.local` for SQLite. It never uses Middo’s keyring entries. [Connect for this session](docs/guide.md#middo-local) with a token or an existing CLI login.
+
+For real sync with hot reload, stop the sample session and run `pnpm dev:live` (macOS setup below). Check for **Dev** next to the platform before connecting a test account. Both provider entries and the SQLite database use `app.middo.desktop.dev`, separate from `app.middo.desktop` in release builds. Quit and run `pnpm dev` to return to fixtures. To read existing projects, launch the release app. Do not copy credentials or databases between profiles.
 
 ### macOS signing
 

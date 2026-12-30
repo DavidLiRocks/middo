@@ -15,7 +15,10 @@ pnpm dev
 
 `pnpm dev` opens a Middo desktop window. The sidebar shows **Samples only**, the version and `macos`. No browser, account or signing certificate is needed.
 
-To open Middo from Finder without a running development server, run `pnpm build:mac:sample` once, then double-click `src-tauri/target/debug/bundle/macos/Middo.app`. Rebuild it after changing the source. This local build also uses sample data.
+To open Middo from Finder without a development server, build one of these apps, then double-click it in `src-tauri/target/debug/bundle/macos/`. Rebuild after changing the source.
+
+- `pnpm build:mac:local` → **Middo Local.app** for real GitHub and GitLab projects. No Apple development identity required.
+- `pnpm build:mac:sample` → **Middo.app** for samples only.
 
 **Browser preview (optional):** With just Node.js and pnpm, run `pnpm install --frozen-lockfile` and `pnpm dev:web`, then open [localhost:1420](http://localhost:1420). Stop `pnpm dev` first because both commands use the same port.
 
@@ -36,7 +39,9 @@ Search matches titles, bodies and labels. A standalone issue number such as `#24
 
 Use the release app for your existing projects. If building from source, see [desktop setup and signing](CONTRIBUTING.md#desktop-setup). `pnpm dev` opens only sample projects, without connecting to providers or reading saved credentials.
 
-To test real sync in an **isolated development workspace**, stop any desktop or browser development server, [configure Apple Development signing on macOS](CONTRIBUTING.md#macos-signing), then run:
+In **Middo Local**, choose **GitHub** or **GitLab**. Enter the GitLab site address if needed. Choose **Use GitHub CLI** or **Use GitLab CLI** to use an existing login for that site, or enter a personal access token. Credentials last until disconnect or quit. Reconnect after relaunch to resume sync; cached projects remain readable.
+
+For live development with persistent credentials, stop any desktop or browser development server, [configure Apple Development signing on macOS](CONTRIBUTING.md#macos-signing), then run:
 
 ```sh
 pnpm dev:live
@@ -47,11 +52,11 @@ The development workspace starts empty. It never imports release credentials or 
 - **GitHub.com:** Use a fine-grained personal access token granting read-only **Issues** and **Metadata** access to selected repositories.
 - **GitLab:** Keep `https://gitlab.com` or enter the HTTPS address of your organization’s GitLab installation, then paste a personal access token from that site with `read_api`.
 
-Search by name or path, check the projects you want to follow, then confirm the count with **Add**. Only those projects appear in the sidebar and sync. Use **+ Add project** to choose more later. No local checkout is required.
+Search by name or path, or paste a repository’s HTTPS URL. Check the projects you want to follow, then confirm the count with **Add**. Only those projects sync. Sample data disappears when you add the first project and returns when you remove the last. Use **+ Add project** to choose more later. No local checkout is required.
 
 The first complete sync marks existing issues read. After that, new or changed issues get a dot. Select one and keep the window focused for a second to mark it read, or use the reader toolbar.
 
-**Local privacy.** Middo stores each provider’s token separately in the OS keyring. The SQLite cache contains plaintext issue content, including private issues. Disconnecting removes only the selected provider’s local token and leaves cached projects readable.
+**Local privacy.** Release and live development builds store each provider’s token separately in the OS keyring. Middo Local uses memory only for credentials. All three keep separate SQLite caches with plaintext issue content, including private issues. Disconnecting leaves cached projects readable.
 
 See the [desktop guide](docs/guide.md) for token setup, refresh, project removal and optional links to local checkouts.
 

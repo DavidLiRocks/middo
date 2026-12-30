@@ -66,10 +66,10 @@ function Sidebar({ model }: { model: Model }) {
   const { project: current, select, saved, active, add } = model;
   const { theme, appearance } = usePreferences();
   const [settings, manage] = useState<number>();
-  const [samples, expand] = useState(false);
   const names = sidebarNames(saved);
   const controls = {
     add,
+    sessionOnly: model.sessionOnly,
     projects: saved,
     connectionChanged: model.connectionChanged,
   };
@@ -114,23 +114,14 @@ function Sidebar({ model }: { model: Model }) {
             close={() => manage(undefined)}
           />
         )}
-        {!model.samplesOnly && (
+        {model.canConnect && (
           <ProviderConnection
             {...controls}
             preferred={active && providerOf(active.host)}
           />
         )}
-        {saved.length ? (
-          <h2>
-            <button aria-expanded={samples} onClick={() => expand(!samples)}>
-              <ChevronRight className={samples ? "rotate-90" : ""} />
-              Sample projects
-            </button>
-          </h2>
-        ) : (
-          <h2>Sample projects</h2>
-        )}
-        {(!saved.length || samples) &&
+        {model.showSamples && <h2>Sample projects</h2>}
+        {model.showSamples &&
           projects.map((p, index) => {
             const Icon = [Layers, Radio, Shapes][index];
             const count = p.issues.filter((i) => i.unread).length;
@@ -149,7 +140,7 @@ function Sidebar({ model }: { model: Model }) {
           })}
       </div>
       <div className="mt-auto" />
-      {!model.samplesOnly && (
+      {model.canConnect && (
         <>
           <ProviderConnection provider="GitHub" {...controls} />
           <ProviderConnection provider="GitLab" {...controls} />
@@ -168,9 +159,9 @@ function Sidebar({ model }: { model: Model }) {
         <Database />
         {model.samplesOnly
           ? "Samples only"
-          : active
-            ? "Local cache"
-            : "Sample data"}
+          : model.showSamples
+            ? "Sample data"
+            : "Local cache"}
         <span>{model.version}</span>
       </footer>
     </aside>
@@ -222,9 +213,16 @@ function Shell() {
         </Panel>
       )}
       {!hidden && <Separator />}
-      {model.loading ? (
+      {!project ? (
         <Panel id="issues">
-          <p className="empty">Opening workspace…</p>
+          {model.error ? (
+            <div className="blank">
+              <p role="alert">{model.error}</p>
+              <button onClick={model.retryOpen}>Retry</button>
+            </div>
+          ) : (
+            <p className="empty">Opening workspace…</p>
+          )}
         </Panel>
       ) : (
         <Workspace

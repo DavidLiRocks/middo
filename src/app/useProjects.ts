@@ -44,7 +44,8 @@ export function useProjects() {
     enabled: native,
   });
   const profile = info.data?.profile;
-  const live = profile === "liveDev" || profile === "release";
+  const live =
+    profile === "local" || profile === "liveDev" || profile === "release";
   const list = useQuery({
     ...local,
     queryKey: ["projects"],
@@ -52,9 +53,11 @@ export function useProjects() {
     enabled: live,
   });
   const saved = list.data ?? [];
-  const active =
-    saved.find((p) => p.id === selected) ??
-    (typeof selected === "string" ? undefined : saved[0]);
+  const active = saved.find((p) => p.id === selected) ?? saved[0];
+  const showSamples =
+    !native ||
+    profile === "sample" ||
+    (list.data?.length === 0 && !list.isError);
   const activeProvider = active && providerOf(active.host);
   const needsCredentials = !!activeProvider && blocked.has(activeProvider);
   const disconnected = !!active && paused.has(active.host) && !needsCredentials;
@@ -179,14 +182,16 @@ export function useProjects() {
     }
     return failures;
   }
-  const project: Project = active
+  const project: Project | undefined = active
     ? {
         repo: active.host + ":" + active.remote_id,
         name: active.name,
         issues: cache.data?.issues ?? [],
         milestones: cache.data?.milestones ?? [],
       }
-    : (projects.find((p) => p.repo === selected) ?? projects[0]);
+    : showSamples
+      ? (projects.find((p) => p.repo === selected) ?? projects[0])
+      : undefined;
   const syncError = needsCredentials
     ? retry.variables === activeProvider && isCredentialError(retry.error)
       ? retry.error.credentials
@@ -194,7 +199,7 @@ export function useProjects() {
     : disconnected
       ? undefined
       : job?.error;
-  const error = message(list.error ?? cache.error ?? syncError);
+  const error = message(info.error ?? list.error ?? cache.error ?? syncError);
   const status = needsCredentials
     ? `${activeProvider} sync paused · Credential access needed`
     : disconnected
@@ -207,11 +212,14 @@ export function useProjects() {
             ? "Updated " + new Date(active.refreshed * 1000).toLocaleString()
             : "Waiting for first sync";
   return {
-    samplesOnly: native && !live,
+    samplesOnly: profile === "sample",
+    showSamples,
+    canConnect: !native || live,
+    sessionOnly: profile === "local",
     version: !native
       ? "Browser preview"
       : info.data
-        ? `v${info.data.version} · ${info.data.platform}${profile === "liveDev" ? " · Dev" : ""}`
+        ? `v${info.data.version} · ${info.data.platform}${profile === "liveDev" ? " · Dev" : profile === "local" ? " · Local" : ""}`
         : info.isError
           ? "Desktop info unavailable"
           : "Starting…",
@@ -228,7 +236,7 @@ export function useProjects() {
     needsCredentials,
     connectionChanged,
     busy: needsCredentials ? retry.isPending : job?.isFetching,
-    loading: info.isLoading || (list.isFetching && !list.data),
+    retryOpen: () => (info.isError ? info.refetch() : list.refetch()),
     refresh: () => {
       if (needsCredentials && activeProvider) {
         if (!retry.isPending) retry.mutate(activeProvider);

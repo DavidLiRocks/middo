@@ -120,6 +120,79 @@ it("sends a new token only to the chosen site and shows the normalized address",
   ).toBe("");
 });
 
+it("reuses the local site only after an explicit CLI login and confirms nested projects by URL", async () => {
+  const site = "https://git.example.test";
+  const user = userEvent.setup();
+  const add = vi.fn().mockResolvedValue([]);
+  vi.mocked(invoke)
+    .mockResolvedValueOnce(null)
+    .mockResolvedValueOnce({ ...discovery, site });
+  render(
+    <ProviderConnection
+      provider="GitLab"
+      sessionOnly
+      projects={[
+        {
+          id: 1,
+          name: "team/old",
+          host: site,
+          remote_id: 3,
+          unread: 0,
+          refreshed: 1,
+        },
+      ]}
+      add={add}
+      connectionChanged={vi.fn()}
+    />,
+  );
+  await user.click(screen.getByText("GitLab"));
+  expect(
+    (await screen.findByLabelText<HTMLInputElement>("GitLab site URL")).value,
+  ).toBe(site);
+  expect(invoke).toHaveBeenCalledTimes(1);
+  await user.click(screen.getByText("Use GitLab CLI"));
+  expect(invoke).toHaveBeenLastCalledWith("provider_connect_cli", {
+    provider: "gitlab",
+    site,
+  });
+  await screen.findByRole("searchbox");
+  await user.paste(`${site}/studio/mobile/compass.git`);
+  await user.keyboard("{Enter}");
+  expect(screen.getByText("1 selected")).toBeTruthy();
+  expect(add).not.toHaveBeenCalled();
+  await user.keyboard("{Meta>}{Enter}{/Meta}");
+  expect(add).toHaveBeenCalledWith([
+    { host: site, remote: 817, name: "studio/mobile/compass" },
+  ]);
+});
+
+it("matches pasted URLs only on the connected GitLab origin and installation path", async () => {
+  const site = "https://git.example.test:8443/tools";
+  vi.mocked(invoke).mockResolvedValueOnce({ ...discovery, site });
+  const user = await open();
+  const search = await screen.findByRole("searchbox");
+  const path = "studio/mobile/compass";
+  for (const url of [
+    `https://other.test:8443/tools/${path}`,
+    `https://git.example.test/tools/${path}`,
+    `https://git.example.test:8443/${path}`,
+    `https://user@git.example.test:8443/tools/${path}`,
+    `${site}/../tools/${path}`,
+    `${site}/${path}?key=value`,
+    `${site}/${path}#issues`,
+    `${site}/${path}/-/issues`,
+    `${site}\\${path}`,
+  ]) {
+    await user.clear(search);
+    await user.paste(url);
+    expect(screen.getByText("No matching projects.")).toBeTruthy();
+  }
+  await user.clear(search);
+  await user.paste(`${site}/${path}/`);
+  expect(screen.getByLabelText(path)).toBeTruthy();
+  expect(invoke).toHaveBeenCalledOnce();
+});
+
 it("keeps a saved self-managed URL available when the provider is offline", async () => {
   const site = "https://work.test/code";
   vi.mocked(invoke).mockRejectedValueOnce({

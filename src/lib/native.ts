@@ -4,7 +4,7 @@ export { productName as APP_NAME } from "../../src-tauri/tauri.conf.json";
 type AppInfo = {
   version: string;
   platform: string;
-  profile: "sample" | "liveDev" | "release";
+  profile: "sample" | "local" | "liveDev" | "release";
 };
 export const desktop = {
   available: isTauri,
@@ -35,11 +35,15 @@ function connection(provider: "github" | "gitlab") {
 
 export const github = {
   ...connection("github"),
+  connectCli: () =>
+    invoke<Discovery>("provider_connect_cli", { provider: "github" }),
   connect: (token: string) =>
     invoke<Discovery>("provider_connect", { provider: "github", token }),
 };
 export const gitlab = {
   ...connection("gitlab"),
+  connectCli: (site: string) =>
+    invoke<Discovery>("provider_connect_cli", { provider: "gitlab", site }),
   connect: (token: string, site: string) =>
     invoke<Discovery>("provider_connect", { provider: "gitlab", token, site }),
 };

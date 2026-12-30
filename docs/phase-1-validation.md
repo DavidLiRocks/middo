@@ -11,6 +11,12 @@ The isolated desktop build used the existing GitHub CLI account in memory, a sep
 - Disconnected, attempted refresh and restarted without credentials. Verified the cached issues, unread marker, local name and directory link survived. Marking read worked offline.
 - Verified macOS Keychain create, retrieve and delete independently using a disposable test entry.
 
+## Middo Local · macOS 27.0.1 on Apple silicon
+
+- Opened the standalone bundle without a development server. Navigated samples by keyboard, explicitly used each provider's CLI login and filtered by HTTPS URL. Added one GitHub repository and one private project in a nested group on self-managed GitLab.
+- Verified the sample section disappeared on first add. Switched projects, checked issue and milestone counts against the cache and manually refreshed both providers.
+- Quit and relaunched. Both projects opened from cache without credentials and no samples appeared. Reconnecting each provider resumed refresh without adding projects again. Last-project removal and lookup failures are covered by automated interaction tests.
+
 ## Regression checks
 
 1. Search for `#3` in a repository with other issues mentioning that number. Previously the reader opened issue 16 among 12 results. After the fix only issue 3 appears. Searching a phrase that includes a reference still finds mentions.

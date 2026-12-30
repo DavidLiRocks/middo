@@ -61,11 +61,30 @@ it("bundles the macOS sample separately from the release app", () => {
   ]);
 });
 
+it("opts only the local Mac bundle into real session connections", () => {
+  desktop("local");
+  expect(execute).toHaveBeenCalledOnce();
+  expect(execute.mock.calls[0][1].slice(1)).toEqual([
+    "build",
+    "--debug",
+    "--features",
+    "local-workspace",
+    "--bundles",
+    "app",
+    "--config",
+    JSON.stringify({
+      identifier: "app.middo.desktop.local",
+      productName: "Middo Local",
+    }),
+  ]);
+});
+
 it("keeps desktop development portable but limits macOS packaging to Macs", () => {
   Object.defineProperty(process, "platform", { value: "linux" });
   desktop("dev");
   expect(execute.mock.calls[0][1].slice(1)).toEqual(["dev"]);
   expect(() => desktop("sample")).toThrow("requires a Mac");
+  expect(() => desktop("local")).toThrow("requires a Mac");
   expect(execute).toHaveBeenCalledOnce();
 });
 

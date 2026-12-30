@@ -6,6 +6,14 @@ The release app uses your original projects, cached issues, reading history and 
 
 **Samples only** means this build cannot connect to providers or open saved projects. A **Dev** suffix next to the platform identifies a separate development workspace; removing a token or project there does not remove it from the release app. See [desktop setup](../CONTRIBUTING.md#desktop-setup) for the launch commands.
 
+## Middo Local
+
+The **Local** suffix identifies a standalone Mac workspace with its own cache. Open **GitHub** or **GitLab**. For GitLab, check the HTTPS site address first. Choose **Use GitHub CLI** or **Use GitLab CLI** to read the existing login for that host, or enter a personal access token as described below and choose **Connect with token**.
+
+CLI connections require `gh` with `auth token --no-refresh` support or `glab` with a personal access token for that host. Middo looks in `/opt/homebrew/bin`, `/usr/local/bin` and `~/.local/bin`. For a GitLab installation path or a custom port, enter a token instead.
+
+Middo Local validates credentials but never saves them. Disconnecting or quitting drops the session without changing your CLI login. On restart, read cached issues immediately and reconnect each provider to resume updates. The keyring instructions below apply only to release and live development builds.
+
 ## Appearance
 
 Choose **Appearance** near the bottom of the sidebar to follow your system or use **Light** or **Dark**. Middo remembers your choice on this device. The gray highlight marks the selected project or issue. A blue outline shows keyboard focus, and a blue dot marks an unread issue.
@@ -45,7 +53,7 @@ On macOS, a new signing identity can cause Keychain to ask again, including the 
 
 After connecting, the project picker opens with nothing selected. You can also use **+ Add project** in the sidebar and choose **GitHub** or **GitLab**. The available list is not your workspace.
 
-1. Search by name, owner, group or project path. Check a row or press **Enter** in search to toggle the first available result. Use **↓** to enter the list, **↑** and **↓** to move, and **Space** to toggle.
+1. Search by name, owner, group or project path, or paste the full HTTPS repository URL, optionally ending in `.git`. The URL must match a discovered repository on the connected site. Check a row or press **Enter** in search to toggle the first available result. Use **↓** to enter the list, **↑** and **↓** to move, and **Space** to toggle.
 2. Selections survive changes to the search and provider. **Selected** shows your pending choices for the current site. **Added** lists already saved projects from the results. These cannot be added twice.
 3. Check the total, then click **Add 2 projects** (the label reflects the count) or press **Cmd+Enter** / **Ctrl+Enter**. **Esc** clears the search first, then closes the picker. **Cancel** discards pending selections without disconnecting. If only some additions succeed, the others stay selected for retry.
 
@@ -53,7 +61,9 @@ Middo opens the first successfully added project and syncs only saved projects. 
 
 ## Organize projects
 
-GitHub and GitLab projects share one sidebar. Short names expand to paths when needed to distinguish projects. Hover for the full path. Use **…** beside a saved project to open Project settings. Save a local display name or clear it to use the repository name. Move up and Move down change the sidebar order. The selected issue stays open. Sample projects collapse by default when real projects are present.
+GitHub and GitLab projects share one sidebar. Samples appear only when the workspace has no saved projects. Adding the first project hides all samples, even when offline or disconnected. Removing the last project brings them back.
+
+Short names expand to paths when needed to distinguish projects. Hover for the full path. Use **…** beside a saved project to open Project settings. Save a local display name or clear it to use the repository name. Move up and Move down change the sidebar order. The selected issue stays open.
 
 **Remove project** requires confirmation. Middo drops the cached issues, milestones, sync progress, display name and directory link. It keeps the repository identity, read history and milestone expansion preferences so you can add it again. Removal leaves the remote repository, local files and account connection untouched.
 
