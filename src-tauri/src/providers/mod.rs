@@ -32,6 +32,10 @@ pub struct Discovery {
 }
 
 impl Discovery {
+    pub fn account_id(&self) -> u64 {
+        self.account.id
+    }
+
     fn new(account: Account, mut repositories: Vec<Repository>) -> Self {
         repositories.sort_by_key(|r| r.id);
         repositories.dedup_by_key(|r| r.id);

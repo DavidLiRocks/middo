@@ -197,10 +197,15 @@ pub async fn discover(site: &Site, token: &str) -> Result<Discovery, &'static st
     discover_with(site, |url| get(&client, token, url)).await
 }
 
-async fn discover_with<F: Future<Output = Result<Response, &'static str>>>(
+pub async fn account_id(site: &Site, token: &str) -> Result<u64, &'static str> {
+    let client = client()?;
+    Ok(account(site, |url| get(&client, token, url)).await?.id)
+}
+
+async fn account<F: Future<Output = Result<Response, &'static str>>>(
     site: &Site,
     mut request: impl FnMut(String) -> F,
-) -> Result<Discovery, &'static str> {
+) -> Result<Account, &'static str> {
     let mut fetch = |path: &str| request(site.api(path));
     let info = fetch("personal_access_tokens/self")
         .await?
@@ -221,15 +226,22 @@ async fn discover_with<F: Future<Output = Result<Response, &'static str>>>(
     if user.id == 0 || info.user_id != user.id || user.username.trim().is_empty() {
         return Err(INVALID);
     }
-    let account = Account {
+    Ok(Account {
         id: user.id,
         login: user.username,
-    };
+    })
+}
+
+async fn discover_with<F: Future<Output = Result<Response, &'static str>>>(
+    site: &Site,
+    mut request: impl FnMut(String) -> F,
+) -> Result<Discovery, &'static str> {
+    let account = account(site, &mut request).await?;
     let mut repositories = Vec::new();
     for page in 1..=100 {
-        let response = fetch(&format!(
+        let response = request(site.api(&format!(
             "projects?membership=true&order_by=id&sort=asc&per_page=100&page={page}"
-        ))
+        )))
         .await?;
         let next = more(response.headers(), page)?;
         let batch = response.json::<Vec<Project>>().await.map_err(|_| INVALID)?;

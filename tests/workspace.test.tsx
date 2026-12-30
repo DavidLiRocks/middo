@@ -703,6 +703,61 @@ it("treats a standalone #number as an exact lookup even when other issues mentio
   );
 });
 
+it("keeps the cache visible during Local startup and restores moves after a CLI retry", async () => {
+  mockDesktop("local");
+  const user = userEvent.setup();
+  const host = "https://work.test";
+  vi.spyOn(workspace, "list").mockResolvedValue([
+    { id: 5, host, remote_id: 77, name: "org/tools", unread: 0, refreshed: 1 },
+  ]);
+  vi.spyOn(workspace, "cached").mockResolvedValue({
+    issues: [
+      {
+        ...projects[0].issues[0],
+        id: 910,
+        revision: "original",
+        unread: false,
+        milestone_id: 42,
+        milestone: "Now",
+      },
+    ],
+    milestones: [{ id: 42, name: "Now", closed: false }],
+  });
+  let failRestore!: () => void;
+  const first = new Promise<"credentialsUnavailable">((resolve) => {
+    failRestore = () => resolve("credentialsUnavailable");
+  });
+  const sync = vi
+    .spyOn(workspace, "sync")
+    .mockReturnValueOnce(first)
+    .mockResolvedValue("synced");
+  const retry = vi.spyOn(gitlab, "retryCredentials").mockResolvedValue(host);
+  const cli = vi.spyOn(gitlab, "connectCli");
+  const write = vi.spyOn(workspace, "move");
+  render(<App />);
+  const row = await screen.findByRole("button", { name: /Resume uploads/ });
+  expect(screen.getByText("Checking GitLab connection…")).toBeTruthy();
+  expect(screen.queryByText("Sample projects")).toBeNull();
+  expect(screen.queryByLabelText("Move to milestone")).toBeNull();
+  failRestore();
+  await screen.findByText(/GitLab CLI reconnect failed/);
+  row.focus();
+  await user.keyboard("m");
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(retry).not.toHaveBeenCalled();
+  screen.getByLabelText("Retry credential access").focus();
+  await user.keyboard("{Enter}");
+  await screen.findByLabelText("Move to milestone");
+  expect(retry).toHaveBeenCalledOnce();
+  expect(sync).toHaveBeenCalledTimes(2);
+  expect(cli).not.toHaveBeenCalled();
+  expect(row.getAttribute("aria-current")).toBe("true");
+  row.focus();
+  await user.keyboard("m");
+  expect(screen.getByRole("dialog")).toBeTruthy();
+  expect(write).not.toHaveBeenCalled();
+});
+
 it("pauses refresh after disconnect and refreshes the cached workspace on reconnect", async () => {
   const user = userEvent.setup();
   mockDesktop();

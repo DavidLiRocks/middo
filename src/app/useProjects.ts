@@ -253,17 +253,24 @@ export function useProjects() {
       ? undefined
       : job?.error;
   const error = message(info.error ?? list.error ?? cache.error ?? syncError);
+  const checkingCli = profile === "local" && job?.isFetching && !job.data;
   const status = needsCredentials
-    ? `${activeProvider} sync paused · Credential access needed`
+    ? profile === "local"
+      ? `${activeProvider} CLI reconnect failed · Cached data`
+      : `${activeProvider} sync paused · Credential access needed`
     : disconnected
-      ? `${providerOf(active!.host)} disconnected · Cached data`
+      ? profile === "local"
+        ? `${activeProvider} disconnected · Connect in sidebar`
+        : `${activeProvider} disconnected · Cached data`
       : job?.isPaused
         ? "Offline"
-        : job?.isFetching
-          ? "Refreshing…"
-          : active?.refreshed
-            ? "Updated " + new Date(active.refreshed * 1000).toLocaleString()
-            : "Waiting for first sync";
+        : checkingCli
+          ? `Checking ${activeProvider} connection…`
+          : job?.isFetching
+            ? "Refreshing…"
+            : active?.refreshed
+              ? "Updated " + new Date(active.refreshed * 1000).toLocaleString()
+              : "Waiting for first sync";
   return {
     samplesOnly: profile === "sample",
     showSamples,
@@ -288,6 +295,7 @@ export function useProjects() {
     status,
     disconnected,
     needsCredentials,
+    checkingCli,
     connectionChanged,
     busy: needsCredentials ? retry.isPending : job?.isFetching,
     retryOpen: () => (info.isError ? info.refetch() : list.refetch()),

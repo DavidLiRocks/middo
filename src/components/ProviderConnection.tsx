@@ -80,6 +80,14 @@ export function ProviderConnection(props: Props) {
   const [editing, edit] = useState(false);
   const [confirm, ask] = useState(false);
   const [saved, hasSaved] = useState(false);
+  function previousSite() {
+    const sites = new Set(
+      projects
+        .filter((p) => providerOf(p.host) === "GitLab")
+        .map((p) => p.host),
+    );
+    return sessionOnly && sites.size === 1 ? [...sites][0] : DEFAULT_SITE;
+  }
   async function run(
     label: string,
     action: () => Promise<Discovery | null>,
@@ -95,14 +103,7 @@ export function ProviderConnection(props: Props) {
       if (current !== session.current) return;
       setData(result);
       if (target === "GitLab") {
-        const sites = new Set(
-          projects
-            .filter((p) => providerOf(p.host) === "GitLab")
-            .map((p) => p.host),
-        );
-        const previous =
-          sessionOnly && sites.size === 1 ? [...sites][0] : DEFAULT_SITE;
-        setSite(result?.site ?? previous);
+        setSite(result?.site ?? previousSite());
       }
       const host = target === "GitLab" ? result?.site : "github.com";
       select((old) =>
@@ -118,6 +119,7 @@ export function ProviderConnection(props: Props) {
     } catch (e) {
       if (current !== session.current) return;
       if (isCredentialError(e)) {
+        if (sessionOnly && target === "GitLab") setSite(previousSite());
         setCredentialError(true);
         setError(e.credentials);
       } else if (target === "GitLab" && isGitlabDiscoveryError(e)) {
@@ -250,7 +252,7 @@ export function ProviderConnection(props: Props) {
                 <>
                   <p>
                     {sessionOnly
-                      ? `Disconnect ${provider} for this session? Your CLI login will not change.`
+                      ? `Disconnect ${provider} and stop automatic reconnection? Your CLI login will not change.`
                       : `Remove the saved token from this device? It will remain valid on ${provider} until you revoke it there.`}{" "}
                     Cached projects remain on this device.
                   </p>
@@ -320,10 +322,11 @@ export function ProviderConnection(props: Props) {
                   {sessionOnly && (
                     <>
                       <p>
-                        Connect for this session using your{" "}
-                        {isGitlab ? "glab" : "gh"} login or a token. Middo Local
-                        keeps credentials in memory and saves projects for
-                        offline reading.
+                        Use your {isGitlab ? "glab" : "gh"} login to reconnect
+                        automatically on launch. Middo Local remembers the site
+                        and account ID, never the token. A pasted token works
+                        only until you quit and turns off automatic
+                        reconnection.
                       </p>
                       <button
                         type="button"

@@ -42,7 +42,7 @@ Drag an issue to another milestone or **No Milestone**. Sample changes last only
 
 Use the release app for your existing projects. If building from source, see [desktop setup and signing](CONTRIBUTING.md#desktop-setup). `pnpm dev` opens only sample projects, without connecting to providers or reading saved credentials.
 
-In **Middo Local**, choose **GitHub** or **GitLab**. Enter the GitLab site address if needed. Choose **Use GitHub CLI** or **Use GitLab CLI** to use an existing login for that site, or enter a personal access token. Credentials last until disconnect or quit. Reconnect after relaunch to resume sync; cached projects remain readable.
+In **Middo Local**, choose **GitHub** or **GitLab**. Enter the GitLab site address if needed. Choose **Use GitHub CLI** or **Use GitLab CLI** once to reconnect automatically on launch with the same CLI account. If upgrading from a version without automatic reconnection, do this once per provider. **Disconnect** turns it off. Pasted tokens work only for the current session.
 
 For live development with persistent credentials, stop any desktop or browser development server, [configure Apple Development signing on macOS](CONTRIBUTING.md#macos-signing), then run:
 

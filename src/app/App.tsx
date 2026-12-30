@@ -328,6 +328,7 @@ function Workspace({
   const reading = useReading(model.active?.id, selected);
   const canMove =
     project.milestones.length > 0 &&
+    !model.checkingCli &&
     !model.disconnected &&
     !model.needsCredentials;
   async function move(issue: Issue, destination: string) {

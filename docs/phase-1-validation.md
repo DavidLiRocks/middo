@@ -15,7 +15,8 @@ The isolated desktop build used the existing GitHub CLI account in memory, a sep
 
 - Opened the standalone bundle without a development server. Navigated samples by keyboard, explicitly used each provider's CLI login and filtered by HTTPS URL. Added one GitHub repository and one private project in a nested group on self-managed GitLab.
 - Verified the sample section disappeared on first add. Switched projects, checked issue and milestone counts against the cache and manually refreshed both providers.
-- Quit and relaunched. Both projects opened from cache without credentials and no samples appeared. Reconnecting each provider resumed refresh without adding projects again. Last-project removal and lookup failures are covered by automated interaction tests.
+- Before CLI restoration was added, both projects opened from cache after relaunch with no samples and required manual reconnection. Last-project removal and lookup failures are covered by automated interaction tests.
+- Upgraded that workspace and confirmed no CLI login was inferred from the saved projects. Connected each provider once via its CLI, quit the process and reopened the standalone bundle. Both projects had fresh sync timestamps without manual reconnection. GitLab exposed drag controls and **M** opened the milestone picker. **Esc** dismissed it without submitting a change. The connection table held only `provider`, `host` and `account_id`.
 
 ## Regression checks
 

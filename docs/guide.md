@@ -12,7 +12,11 @@ The **Local** suffix identifies a standalone Mac workspace with its own cache. O
 
 CLI connections require `gh` with `auth token --no-refresh` support or `glab` with a personal access token for that host. Middo looks in `/opt/homebrew/bin`, `/usr/local/bin` and `~/.local/bin`. For a GitLab installation path or a custom port, enter a token instead.
 
-Middo Local validates credentials but never saves them. Disconnecting or quitting drops the session without changing your CLI login. On restart, read cached issues immediately and reconnect each provider to resume updates. The keyring instructions below apply only to release and live development builds.
+After a successful CLI connection, Middo Local remembers the provider, site and numeric account ID, never the token. On restart, cached issues appear immediately while Middo checks the matching CLI login in the background and refreshes saved projects. If you used an older build, choose **Use GitHub CLI** or **Use GitLab CLI** once per provider to enable this.
+
+If reconnection fails, check the network and CLI login, then choose **Retry** above the list. Middo will not switch accounts automatically. To approve a new account, open the provider in the sidebar, choose **Edit connection** and connect again.
+
+**Disconnect** stops automatic reconnection for that provider without changing its CLI login or removing cached issues. Successfully connecting with a pasted token also turns off automatic reconnection. That token lasts only until disconnect or quit. The keyring instructions below apply only to release and live development builds.
 
 ## Appearance
 

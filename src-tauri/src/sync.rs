@@ -84,13 +84,14 @@ pub async fn add_project(
         .acquire()
         .await
         .map_err(|_| "Refresh unavailable.")?;
+    let pool = state.pool(&app).await?;
     let session = Provider::for_host(&host).lock().read().await;
     let access = session
-        .project_access(&host)
+        .project_access(pool, &host)
         .await?
         .ok_or("Connection changed. Reconnect to the original site and retry.")?;
     let name = access.repository(remote).await?;
-    storage::add(state.pool(&app).await?, &host, remote, &name)
+    storage::add(pool, &host, remote, &name)
         .await
         .map_err(|_| DB)
 }
@@ -132,7 +133,7 @@ pub async fn sync_project(
         .map_err(|_| DB)?
         .ok_or("Project not found.")?;
     let session = Provider::for_host(&p.host).lock().read().await;
-    let access = match session.project_access(&p.host).await {
+    let access = match session.project_access(pool, &p.host).await {
         Ok(Some(access)) => access,
         Ok(None) => return Ok(SyncResult::Disconnected),
         Err(_) => return Ok(SyncResult::CredentialsUnavailable),
@@ -208,7 +209,7 @@ pub async fn move_issue(
         .ok_or("Project not found.")?;
     let session = Provider::for_host(&p.host).lock().read().await;
     let access = session
-        .project_access(&p.host)
+        .project_access(pool, &p.host)
         .await?
         .ok_or("Reconnect this project before moving issues.")?;
     let cache = storage::cached(pool, id).await.map_err(|_| DB)?;

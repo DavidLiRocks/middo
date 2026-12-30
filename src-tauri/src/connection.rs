@@ -1,7 +1,10 @@
 use crate::providers::{github, gitlab, Discovery};
+use crate::{sync::Workspace, Profile, PROFILE};
 use keyring::{Entry, Error};
 use serde::{Deserialize, Serialize};
+use sqlx::SqlitePool;
 use std::future::Future;
+use tauri::{AppHandle, State};
 use tokio::sync::{OnceCell, RwLock};
 
 mod cli;
@@ -84,24 +87,26 @@ impl Session {
 
     async fn load(
         &self,
-        read: impl Future<Output = Result<Option<String>, &'static str>>,
+        read: impl Future<Output = Result<Option<Access>, &'static str>>,
     ) -> Result<Option<&Access>, &'static str> {
         self.saved
-            .get_or_init(|| async {
-                read.await?
-                    .map(|saved| self.provider.restore(saved))
-                    .transpose()
-            })
+            .get_or_init(|| read)
             .await
             .as_ref()
             .map(Option::as_ref)
             .map_err(|e| *e)
     }
 
-    async fn access(&self) -> Result<Option<&Access>, &'static str> {
+    async fn access(&self, pool: Option<&SqlitePool>) -> Result<Option<&Access>, &'static str> {
         self.load(async {
-            if crate::PROFILE.uses_keyring() {
-                self.provider.keyring(|e| optional(e.get_password())).await
+            if PROFILE.uses_keyring() {
+                self.provider
+                    .keyring(|e| optional(e.get_password()))
+                    .await?
+                    .map(|saved| self.provider.restore(saved))
+                    .transpose()
+            } else if *PROFILE == Profile::Local {
+                cli::restore(pool.ok_or(crate::storage::DB)?, self.provider).await
             } else {
                 Ok(None)
             }
@@ -109,8 +114,15 @@ impl Session {
         .await
     }
 
-    pub async fn project_access(&self, host: &str) -> Result<Option<&Access>, &'static str> {
-        Ok(self.access().await?.filter(|access| access.host() == host))
+    pub async fn project_access(
+        &self,
+        pool: &SqlitePool,
+        host: &str,
+    ) -> Result<Option<&Access>, &'static str> {
+        Ok(self
+            .access(Some(pool))
+            .await?
+            .filter(|access| access.host() == host))
     }
 
     fn retry_failed_read(&mut self) {
@@ -183,22 +195,46 @@ fn optional<T>(result: keyring::Result<T>) -> keyring::Result<Option<T>> {
     }
 }
 
+async fn local_pool<'a>(
+    app: &AppHandle,
+    state: &'a Workspace,
+) -> Result<Option<&'a SqlitePool>, DiscoveryError> {
+    if *PROFILE == Profile::Local {
+        return state
+            .pool(app)
+            .await
+            .map(Some)
+            .map_err(DiscoveryError::Message);
+    }
+    Ok(None)
+}
+
 #[tauri::command]
-pub async fn retry_credentials(provider: Provider) -> Result<Option<String>, DiscoveryError> {
+pub async fn retry_credentials(
+    app: AppHandle,
+    state: State<'_, Workspace>,
+    provider: Provider,
+) -> Result<Option<String>, DiscoveryError> {
+    let pool = local_pool(&app, &state).await?;
     let mut session = provider.lock().write().await;
     session.retry_failed_read();
     session
-        .access()
+        .access(pool)
         .await
         .map(|access| access.map(|a| a.host().to_owned()))
         .map_err(|credentials| DiscoveryError::Credentials { credentials })
 }
 
 #[tauri::command]
-pub async fn provider_discover(provider: Provider) -> Result<Option<Discovery>, DiscoveryError> {
+pub async fn provider_discover(
+    app: AppHandle,
+    state: State<'_, Workspace>,
+    provider: Provider,
+) -> Result<Option<Discovery>, DiscoveryError> {
+    let pool = local_pool(&app, &state).await?;
     let session = provider.lock().read().await;
     let Some(access) = session
-        .access()
+        .access(pool)
         .await
         .map_err(|credentials| DiscoveryError::Credentials { credentials })?
     else {
@@ -222,25 +258,31 @@ pub async fn provider_discover(provider: Provider) -> Result<Option<Discovery>, 
 
 #[tauri::command]
 pub async fn provider_connect(
+    app: AppHandle,
+    state: State<'_, Workspace>,
     provider: Provider,
     token: String,
     site: Option<String>,
 ) -> Result<Discovery, &'static str> {
-    connect(provider, Some(token), site).await
+    connect(&app, &state, provider, Some(token), site).await
 }
 
 #[tauri::command]
 pub async fn provider_connect_cli(
+    app: AppHandle,
+    state: State<'_, Workspace>,
     provider: Provider,
     site: Option<String>,
 ) -> Result<Discovery, &'static str> {
-    if *crate::PROFILE != crate::Profile::Local {
+    if *PROFILE != Profile::Local {
         return Err("CLI connections require Middo Local.");
     }
-    connect(provider, None, site).await
+    connect(&app, &state, provider, None, site).await
 }
 
 async fn connect(
+    app: &AppHandle,
+    state: &Workspace,
     provider: Provider,
     token: Option<String>,
     site: Option<String>,
@@ -250,6 +292,7 @@ async fn connect(
         Provider::Github => None,
         Provider::Gitlab => Some(gitlab::Site::parse(site.as_deref().unwrap_or_default())?),
     };
+    let from_cli = token.is_none();
     let token = match token {
         Some(token) => token,
         None => cli::token(site.as_ref()).await?,
@@ -268,7 +311,11 @@ async fn connect(
             (result, Access::Gitlab(site, token.to_owned()))
         }
     };
-    if crate::PROFILE.uses_keyring() {
+    if *PROFILE == Profile::Local {
+        // Only a successful CLI connection authorizes restoration on a future launch.
+        let binding = from_cli.then_some((access.host(), result.account_id()));
+        cli::remember(state.pool(app).await?, provider, binding).await?;
+    } else if PROFILE.uses_keyring() {
         let credential = match &access {
             Access::Github(token) => token.clone(),
             Access::Gitlab(site, token) => serde_json::to_string(&GitlabCredential {
@@ -286,9 +333,15 @@ async fn connect(
 }
 
 #[tauri::command]
-pub async fn provider_disconnect(provider: Provider) -> Result<(), &'static str> {
+pub async fn provider_disconnect(
+    app: AppHandle,
+    state: State<'_, Workspace>,
+    provider: Provider,
+) -> Result<(), &'static str> {
     let mut session = provider.lock().write().await;
-    if crate::PROFILE.uses_keyring() {
+    if *PROFILE == Profile::Local {
+        cli::remember(state.pool(&app).await?, provider, None).await?;
+    } else if PROFILE.uses_keyring() {
         provider
             .keyring(|e| optional(e.delete_credential()))
             .await?;
@@ -320,26 +373,30 @@ fn saved_tokens_are_bound_to_their_original_site() {
     })
     .unwrap();
     tauri::async_runtime::block_on(async {
+        let pool = SqlitePool::connect_lazy("sqlite::memory:").unwrap();
         let mut session = Session::new(Provider::Gitlab);
-        session.load(async { Ok(Some(saved)) }).await.unwrap();
+        session
+            .load(async { Provider::Gitlab.restore(saved).map(Some) })
+            .await
+            .unwrap();
         for host in [
             "https://work.test:8443",
             "https://work.test/scm",
             "https://another.test",
         ] {
-            assert!(session.project_access(host).await.unwrap().is_none());
+            assert!(session.project_access(&pool, host).await.unwrap().is_none());
         }
         let host = "https://work.test:8443/scm";
         assert!(matches!(
-            session.project_access(host).await,
+            session.project_access(&pool, host).await,
             Ok(Some(Access::Gitlab(_, token))) if token == "example"
         ));
         session.replace(Some(
             Provider::Gitlab.restore("replacement".into()).unwrap(),
         ));
-        assert!(session.project_access(host).await.unwrap().is_none());
+        assert!(session.project_access(&pool, host).await.unwrap().is_none());
         assert!(matches!(
-            session.project_access("https://gitlab.com").await,
+            session.project_access(&pool, "https://gitlab.com").await,
             Ok(Some(Access::Gitlab(_, token))) if token == "replacement"
         ));
         session.replace(None);
@@ -378,7 +435,7 @@ fn concurrent_requests_share_one_read_even_if_access_is_denied() {
                             if denied {
                                 Err(STORAGE)
                             } else {
-                                Ok(Some("example".into()))
+                                Ok(Some(Access::Github("example".into())))
                             }
                         })
                         .await;
@@ -413,7 +470,7 @@ fn only_an_explicit_retry_can_repeat_a_failed_read() {
             session.retry_failed_read();
         }
         session
-            .load(async { Ok(Some("example".into())) })
+            .load(async { Provider::Gitlab.restore("example".into()).map(Some) })
             .await
             .unwrap();
         session.retry_failed_read();

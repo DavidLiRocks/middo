@@ -76,13 +76,25 @@ fn more(headers: &HeaderMap) -> bool {
         .any(|v| v.to_str().is_ok_and(|s| s.contains("rel=\"next\"")))
 }
 
-pub async fn discover(token: &str) -> Result<Discovery, &'static str> {
-    let client = client()?;
-    let account = get(&client, token, "user")
+async fn account(client: &Client, token: &str) -> Result<Account, &'static str> {
+    let account = get(client, token, "user")
         .await?
         .json::<Account>()
         .await
         .map_err(|_| "Cannot read the GitHub account.")?;
+    if account.id == 0 || account.login.trim().is_empty() {
+        return Err("Cannot read the GitHub account.");
+    }
+    Ok(account)
+}
+
+pub async fn account_id(token: &str) -> Result<u64, &'static str> {
+    Ok(account(&client()?, token).await?.id)
+}
+
+pub async fn discover(token: &str) -> Result<Discovery, &'static str> {
+    let client = client()?;
+    let account = account(&client, token).await?;
     let mut repositories = Vec::new();
     // Only use the next relation as a signal. Never forward authorization to a supplied URL.
     for page in 1..=100 {

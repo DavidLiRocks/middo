@@ -4,7 +4,7 @@
 
 **Local launch.** `pnpm dev` opens the desktop sample by default. `pnpm build:mac:sample` builds a standalone sample app for Finder. The browser preview remains available through `pnpm dev:web`.
 
-**Standalone Mac workspace.** `pnpm build:mac:local` builds Middo Local with its own offline cache and session-only credentials. Users can connect with a PAT or explicitly use a CLI login, then filter discovered projects by repository URL. Samples disappear on first add and return on last removal.
+**Standalone Mac workspace.** `pnpm build:mac:local` builds Middo Local with its own offline cache. Explicit CLI connections reconnect on launch after a site and account check. Manually entered tokens remain session-only. Users can filter discovered projects by repository URL. Samples disappear on first add and return on last removal.
 
 **Phase 1 in progress.** GitHub.com PAT setup, OS credential storage, account validation and searchable repository discovery are implemented for one connection. Users can add discovered repositories as durable projects. SQLite caches issues and milestones with manual and scheduled refresh. Local revision-aware read state includes initial baselines, delayed reading, explicit controls and per-project unread totals.
 

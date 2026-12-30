@@ -55,6 +55,10 @@ it("uses the GitHub CLI only on request and matches exact GitHub URLs", async ()
     .mockResolvedValue(result);
   const user = await open(true);
   const cli = await screen.findByText("Use GitHub CLI");
+  expect(screen.getByText(/reconnect automatically on launch/)).toBeTruthy();
+  expect(
+    screen.getByText(/pasted token works only until you quit/),
+  ).toBeTruthy();
   expect(github.connectCli).not.toHaveBeenCalled();
   await user.click(cli);
   await screen.findByText("CLI unavailable");
@@ -70,6 +74,7 @@ it("uses the GitHub CLI only on request and matches exact GitHub URLs", async ()
   expect(github.connect).not.toHaveBeenCalled();
   await user.click(screen.getByText("Disconnect"));
   expect(screen.getByText(/CLI login will not change/)).toBeTruthy();
+  expect(screen.getByText(/stop automatic reconnection/)).toBeTruthy();
   await user.click(screen.getByText("Disconnect"));
   expect(github.disconnect).toHaveBeenCalledOnce();
 });
