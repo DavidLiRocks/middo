@@ -4,16 +4,24 @@ Middo is a keyboard-friendly desktop reader for GitHub and GitLab issues. Switch
 
 **Early development.** Middo reads from GitHub.com, GitLab.com and self-managed GitLab and keeps read status on your device. It excludes pull and merge requests. Editing, explicit review and a cross-project inbox are [planned](docs/roadmap.md). [Native testing](docs/phase-1-validation.md) has focused on macOS. Windows and Linux still need validation.
 
-## Try the reader without a GitHub account
+## Open Middo on macOS
 
-From a clone of this repository, use Node.js 26 and pnpm 12. The browser preview needs no Rust toolchain.
+To run from source, install Node.js 26, pnpm 12, stable Rust with Cargo and the Xcode Command Line Tools. See [desktop setup](CONTRIBUTING.md#desktop-setup) for other platforms. From the repository root:
 
 ```sh
 pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Open [localhost:1420](http://localhost:1420), select **Atlas**, press `/` and type `#248`. You should see “Resume uploads after a network interruption”. Press `Esc` to clear the search and browse the surrounding issues. All three sample projects work offline and have fixed unread indicators.
+`pnpm dev` opens a Middo desktop window. The sidebar shows **Samples only**, the version and `macos`. No browser, account or signing certificate is needed.
+
+To open Middo from Finder without a running development server, run `pnpm build:mac:sample` once, then double-click `src-tauri/target/debug/bundle/macos/Middo.app`. Rebuild it after changing the source. This local build also uses sample data.
+
+**Browser preview (optional):** With just Node.js and pnpm, run `pnpm install --frozen-lockfile` and `pnpm dev:web`, then open [localhost:1420](http://localhost:1420). Stop `pnpm dev` first because both commands use the same port.
+
+## Try the reader without a GitHub account
+
+Select **Atlas**, press `/` and type `#248`. You should see “Resume uploads after a network interruption”. Press `Esc` to clear the search and browse the surrounding issues. All three sample projects work offline and have fixed unread indicators.
 
 | Action                            | Keyboard                             |
 | --------------------------------- | ------------------------------------ |
@@ -26,9 +34,9 @@ Search matches titles, bodies and labels. A standalone issue number such as `#24
 
 ## Read your own repositories
 
-Use the release app for your existing projects. If building from source, see [desktop setup and signing](CONTRIBUTING.md#desktop-setup). `pnpm tauri dev` opens only sample projects, without connecting to providers or reading saved credentials.
+Use the release app for your existing projects. If building from source, see [desktop setup and signing](CONTRIBUTING.md#desktop-setup). `pnpm dev` opens only sample projects, without connecting to providers or reading saved credentials.
 
-To test real sync in an **isolated development workspace**, stop the browser preview, [configure Apple Development signing on macOS](CONTRIBUTING.md#macos-signing), then run:
+To test real sync in an **isolated development workspace**, stop any desktop or browser development server, [configure Apple Development signing on macOS](CONTRIBUTING.md#macos-signing), then run:
 
 ```sh
 pnpm dev:live

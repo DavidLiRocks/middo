@@ -6,9 +6,11 @@
   "type": "module",
   "packageManager": "pnpm@12.28.0",
   "scripts": {
-    "dev": "vite",
+    "dev": "node scripts/desktop.mts dev",
+    "dev:web": "vite",
     "dev:live": "node scripts/desktop.mts live",
     "build:mac": "node scripts/desktop.mts release",
+    "build:mac:sample": "node scripts/desktop.mts sample",
     "build": "tsc --noEmit && vite build",
     "tauri": "tauri",
     "test": "vitest run",

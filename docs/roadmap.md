@@ -2,6 +2,8 @@
 
 **Initialization complete.** The desktop sample includes project switching, milestone grouping, issue selection, search, state filtering, keyboard navigation, resizable panes, appearance controls, a sanitized Markdown reader and a native metadata command.
 
+**Local launch.** `pnpm dev` opens the desktop sample by default. `pnpm build:mac:sample` builds a standalone sample app for Finder. The browser preview remains available through `pnpm dev:web`.
+
 **Phase 1 in progress.** GitHub.com PAT setup, OS credential storage, account validation and searchable repository discovery are implemented for one connection. Users can add discovered repositories as durable projects. SQLite caches issues and milestones with manual and scheduled refresh. Local revision-aware read state includes initial baselines, delayed reading, explicit controls and per-project unread totals.
 
 Project settings support local display names, persistent ordering and confirmed removal. GitHub projects also support optional checkout links with remote selection and desktop actions.

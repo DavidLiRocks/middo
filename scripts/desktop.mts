@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
-import { basename, join, resolve } from "node:path";
+import { homedir } from "node:os";
+import { basename, delimiter, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 type Channel = "live" | "release";
@@ -45,6 +46,27 @@ function tauri(...args: string[]) {
 }
 
 export function desktop(command: string, binary?: string) {
+  if (command === "dev" || command === "sample") {
+    if (process.platform === "darwin") {
+      // GUI terminals may not have sourced rustup's shell environment.
+      const cargoHome = process.env.CARGO_HOME || join(homedir(), ".cargo");
+      const bin = join(cargoHome, "bin");
+      const paths = process.env.PATH?.split(delimiter) ?? [];
+      if (!paths.includes(bin))
+        process.env.PATH = [...paths, bin].join(delimiter);
+    }
+    if (command === "dev") return tauri("dev");
+    if (process.platform !== "darwin")
+      throw new Error("Building a macOS app requires a Mac.");
+    return tauri(
+      "build",
+      "--debug",
+      "--bundles",
+      "app",
+      "--config",
+      JSON.stringify({ identifier: "app.middo.desktop.sample" }),
+    );
+  }
   if (process.platform !== "darwin") {
     if (command === "live") return tauri("dev", "--", "--", "--live-dev");
     throw new Error("macOS signing requires a Mac.");

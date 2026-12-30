@@ -30,9 +30,11 @@ Use Node.js 26, the pnpm version pinned in [package.json](package.json), stable 
 - **Windows** — Install MSVC build tools and WebView2.
 - **Linux** — Install WebKitGTK 4.1 and your distribution's Tauri development packages, D-Bus and OpenSSL development headers, and pkg-config. Credential storage requires an unlocked Secret Service provider.
 
-From the repository root, run `pnpm install --frozen-lockfile` and then `pnpm tauri dev`. Tauri starts Vite on port 1420. Stop any standalone preview first. The desktop sidebar should show **Samples only**, a version and platform. No project database, provider connection or signing certificate is needed. “Browser preview” means you're running the web UI without native commands.
+From the repository root, run `pnpm install --frozen-lockfile` and then `pnpm dev`. The desktop sidebar should show **Samples only**, a version and platform. No project database, provider connection or signing certificate is needed. On macOS the sample commands also look for Cargo in rustup's bin directory without changing your shell configuration.
 
-For real sync, stop the sample session and run `pnpm dev:live` (macOS setup below). Check for **Dev** next to the platform before connecting a test account. Both provider entries and the SQLite database use `app.middo.desktop.dev`, separate from `app.middo.desktop` in release builds. Quit and run `pnpm tauri dev` to return to fixtures. To read existing projects, launch the release app. Do not copy credentials or databases between profiles.
+Tauri runs `pnpm dev:web` internally to serve the frontend on port 1420. To use the browser preview without Rust or native commands, run `pnpm dev:web` on its own. Stop one server before starting the other.
+
+For real sync, stop the sample session and run `pnpm dev:live` (macOS setup below). Check for **Dev** next to the platform before connecting a test account. Both provider entries and the SQLite database use `app.middo.desktop.dev`, separate from `app.middo.desktop` in release builds. Quit and run `pnpm dev` to return to fixtures. To read existing projects, launch the release app. Do not copy credentials or databases between profiles.
 
 ### macOS signing
 
@@ -92,7 +94,7 @@ For credential changes, the optional `cargo test --locked native_round_trip -- -
 
 For native changes, launch the desktop app, check the version and platform, navigate sample issues by keyboard and exercise the changed path. Use a test repository for live checks. See the [macOS validation notes](docs/phase-1-validation.md) for scenarios and remaining gaps.
 
-For a sample-only macOS development bundle, run `pnpm tauri build --debug --bundles app` from the root. Look in `src-tauri/target/debug/bundle/macos`. Use `pnpm build:mac` for a signed macOS release or `pnpm tauri build` for host packaging on Windows and Linux.
+For a sample-only macOS development bundle, quit the dev session and run `pnpm build:mac:sample` from the root. Open `src-tauri/target/debug/bundle/macos/Middo.app` in Finder and check that the reader works without Vite. The sample bundle uses `app.middo.desktop.sample`, distinct from the release app. Use `pnpm build:mac` for a signed macOS release or `pnpm tauri build` for host packaging on Windows and Linux.
 
 ## Pull requests
 

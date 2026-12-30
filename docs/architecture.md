@@ -4,6 +4,8 @@
 
 One Tauri 2 executable embeds a Vite React app. Strict TypeScript in src/app owns navigation and presentation. Zustand saves theme and milestone expansion in webview storage. react-resizable-panels saves dimensions. src/fixtures supplies only sample projects. Real projects use typed commands in src/lib/projects.ts. Search and ordering operate on display data.
 
+`pnpm dev` starts Tauri, whose development hook runs `pnpm dev:web` to serve the frontend. The same frontend command works alone for browser previews. `pnpm build:mac:sample` embeds the built frontend in a debug bundle with the macOS identifier `app.middo.desktop.sample` so Finder can distinguish it from the release app.
+
 Tailwind and semantic CSS variables style native controls, Radix menus and Lucide icons. React Markdown uses unified with remark-gfm, rehype-sanitize and rehype-highlight. Raw HTML is skipped. Links and images render as text until controlled platform opening and image privacy options exist. The packaged CSP limits connections to IPC and restricts image sources.
 
 `src/lib/native.ts` invokes `app_info` and expects `version`, `platform` and `profile` strings serialized by Rust. The webview waits for `liveDev` or `release` before requesting projects; a missing or failed response leaves only fixtures. Browser preview bypasses IPC. No filesystem, shell or provider permissions are granted to the webview.
