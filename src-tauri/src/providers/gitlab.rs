@@ -50,7 +50,7 @@ impl Site {
         &self.0
     }
 
-    fn api(&self, path: &str) -> String {
+    pub(super) fn api(&self, path: &str) -> String {
         format!("{}/api/v4/{path}", self.as_str())
     }
 }
@@ -108,13 +108,21 @@ impl TryFrom<Project> for Repository {
     }
 }
 
-async fn get(client: &Client, token: &str, url: String) -> Result<Response, &'static str> {
-    let project_request = url.contains("/api/v4/projects/");
+pub(super) fn credential(token: &str) -> Result<HeaderValue, &'static str> {
     let mut credential = HeaderValue::from_str(token).map_err(|_| REJECTED)?;
     credential.set_sensitive(true);
+    Ok(credential)
+}
+
+pub(super) async fn get(
+    client: &Client,
+    token: &str,
+    url: String,
+) -> Result<Response, &'static str> {
+    let project_request = url.contains("/api/v4/projects/");
     let response = client
         .get(url)
-        .header("PRIVATE-TOKEN", credential)
+        .header("PRIVATE-TOKEN", credential(token)?)
         .send()
         .await
         .map_err(|_| "Cannot reach GitLab. Check the site URL, network and HTTPS certificate.")?;

@@ -20,7 +20,7 @@ Choose **Appearance** near the bottom of the sidebar to follow your system or us
 
 ## Discover GitHub repositories
 
-1. Create a [fine-grained PAT](https://github.com/settings/personal-access-tokens/new) with an expiration date. Select a resource owner and the repositories to browse. Grant **Issues — Read-only** and **Metadata — Read-only**. A metadata-only token supports discovery but may fail to sync. No write permissions are needed.
+1. Create a [fine-grained PAT](https://github.com/settings/personal-access-tokens/new) with an expiration date. Select a resource owner and the repositories to browse. Grant **Issues — Read-only** and **Metadata — Read-only** for reading. A metadata-only token supports discovery but may fail to sync. To move issues between milestones, change **Issues** to **Read and write**.
 2. Open GitHub in the desktop sidebar and paste the PAT into the password field. Connect verifies the account and loads accessible repository metadata before saving the credential.
 3. Search by owner or name. If a repository is missing, check the selected owner, repository access and any organization approval requirements. Reopen GitHub or choose Refresh to fetch again.
 4. Check the repositories you want, then confirm the selection as described below.
@@ -31,7 +31,7 @@ One GitHub.com account is supported. Replace token changes the saved credential 
 ## Discover GitLab projects
 
 1. Open **GitLab** in the desktop sidebar. In **GitLab site URL**, keep `https://gitlab.com` or enter your organization’s GitLab base URL. Include any custom port and installation path, for example `https://git.example.com:8443/tools/gitlab`. Leave off project paths and `/api/v4`.
-2. On that same site, open your avatar → **Edit profile → Access → Personal access tokens**. Choose **Legacy token** if prompted. Set an expiration date and select only [`read_api`](https://docs.gitlab.com/security/tokens/access_token_scopes/). Middo needs no write access.
+2. On that same site, open your avatar → **Edit profile → Access → Personal access tokens**. Choose **Legacy token** if prompted. Set an expiration date and select [`read_api`](https://docs.gitlab.com/security/tokens/access_token_scopes/) for reading. Use the broader `api` scope only if you want to move issues between milestones.
 3. Check the site address before pasting the personal access token and pressing **Enter**. Middo verifies the token, account and project list before saving the address and token together in the OS keyring.
 4. Check the site and username and search by display name or path, including nested namespaces such as `studio/mobile`. The list includes projects you’re a member of, not every public project on the site. Choose **Refresh** to reload it.
 
@@ -77,6 +77,16 @@ The macOS shortcuts use Finder, Terminal and Visual Studio Code. Windows targets
 
 ## Reading issues
 
+Within each milestone, including **No Milestone**, open issues precede closed ones. Each state shows the most recently updated issues first. When updates have the same timestamp, the higher issue number comes first. Read status does not affect the order.
+
 The first complete sync starts with existing issues read. Upgraded projects use the last successfully cached snapshot as their baseline. New issues and changed revisions show a dot and contribute to the sidebar count, even when closed.
 
 Select an issue by clicking or using the arrow keys and keep it visible in the focused window for one second to mark it read. Automatic previews and refreshes leave it alone. Use **Mark as read** or **Mark as unread** in the reader toolbar for immediate control. Both work offline and affect only this local workspace. Marking an issue unread keeps it unread until the next deliberate visit or manual action.
+
+## Move an issue
+
+Drag an issue onto another group in the same project. Empty and collapsed milestones accept drops, including groups hidden by a search or filter. **No Milestone** removes the assignment. Press **Esc** to stop dragging. Alternatively, focus an issue and press **M**, or click its milestone in the reader, then choose a destination.
+
+For a saved project, check the repository, issue and destination, then choose **Move issue** to update GitHub or GitLab. **Cancel** leaves the issue unchanged. Your account and token must allow the change. Sample moves stay in memory and never contact a provider.
+
+After a successful move, Middo expands the destination and focuses the issue in its normal sort order. Dropping between rows does not set a manual position. If the issue changed, refresh before retrying. If Middo cannot confirm the result or reports that the provider accepted the change but refresh failed, refresh and check the assignment first. Middo keeps the previous complete snapshot and never queues offline edits.

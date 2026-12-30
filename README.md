@@ -2,7 +2,7 @@
 
 Middo is a keyboard-friendly desktop reader for GitHub and GitLab issues. Switch repositories, scan open and closed issues by milestone, and read the original Markdown alongside the list. After the first sync, you can keep reading offline and see which issues changed when you reconnect.
 
-**Early development.** Middo reads from GitHub.com, GitLab.com and self-managed GitLab and keeps read status on your device. It excludes pull and merge requests. Editing, explicit review and a cross-project inbox are [planned](docs/roadmap.md). [Native testing](docs/phase-1-validation.md) has focused on macOS. Windows and Linux still need validation.
+**Early development.** Middo reads from GitHub.com, GitLab.com and self-managed GitLab and keeps read status on your device. It excludes pull and merge requests. You can move issues between milestones. Other edits, explicit review and a cross-project inbox are [planned](docs/roadmap.md). [Native testing](docs/phase-1-validation.md) has focused on macOS. Windows and Linux still need validation.
 
 ## Open Middo on macOS
 
@@ -29,11 +29,14 @@ Select **Atlas**, press `/` and type `#248`. You should see “Resume uploads af
 | Action                            | Keyboard                             |
 | --------------------------------- | ------------------------------------ |
 | Select the previous or next issue | `↑` / `↓`                            |
+| Choose a different milestone      | `M`                                  |
 | Focus search                      | `/`, `Cmd+F` or `Ctrl+F`             |
 | Clear search                      | `Esc`                                |
 | Resize a pane                     | `Tab` to its divider, then `←` / `→` |
 
 Search matches titles, bodies and labels. A standalone issue number such as `#248` selects an exact match.
+
+Drag an issue to another milestone or **No Milestone**. Sample changes last only for this session. Within each group, open issues come first, then closed issues. Each state sorts by latest update, then highest issue number.
 
 ## Read your own repositories
 
@@ -55,6 +58,8 @@ The development workspace starts empty. It never imports release credentials or 
 Search by name or path, or paste a repository’s HTTPS URL. Check the projects you want to follow, then confirm the count with **Add**. Only those projects sync. Sample data disappears when you add the first project and returns when you remove the last. Use **+ Add project** to choose more later. No local checkout is required.
 
 The first complete sync marks existing issues read. After that, new or changed issues get a dot. Select one and keep the window focused for a second to mark it read, or use the reader toolbar.
+
+Moving a real issue requires confirmation and permission to edit its milestone. Use **Issues — Read and write** on GitHub or `api` on GitLab only if you need this feature. Read-only tokens still work for browsing.
 
 **Local privacy.** Release and live development builds store each provider’s token separately in the OS keyring. Middo Local uses memory only for credentials. All three keep separate SQLite caches with plaintext issue content, including private issues. Disconnecting leaves cached projects readable.
 

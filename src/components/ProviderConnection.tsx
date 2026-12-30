@@ -343,8 +343,9 @@ export function ProviderConnection(props: Props) {
                   {isGitlab ? (
                     <p>
                       On that site, go to Edit profile → Access → Personal
-                      access tokens. Create a token with only{" "}
-                      <strong>read_api</strong> (Legacy token, if prompted).
+                      access tokens. Choose <strong>read_api</strong> for
+                      reading or <strong>api</strong> to move issues between
+                      milestones (Legacy token, if prompted).
                     </p>
                   ) : (
                     <>
@@ -355,9 +356,9 @@ export function ProviderConnection(props: Props) {
                         repositories you want to browse.
                       </p>
                       <p>
-                        Set Issues and Metadata to Read-only. No write
-                        permissions are needed. Organization access may require
-                        approval.
+                        Set Issues and Metadata to Read-only for reading. To
+                        move issues between milestones, set Issues to Read and
+                        write. Organization access may require approval.
                       </p>
                     </>
                   )}

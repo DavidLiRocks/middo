@@ -89,6 +89,11 @@ pub async fn change_project(
     id: i64,
     action: Change,
 ) -> Result<(), &'static str> {
+    let _guard = if matches!(action, Change::Remove) {
+        Some(state.lock_project(id).await?)
+    } else {
+        None
+    };
     change(state.pool(&app).await?, id, action).await
 }
 

@@ -123,6 +123,7 @@ fn main() {
                 sync::add_project,
                 sync::cached_project,
                 sync::set_issue_read,
+                sync::move_issue,
                 sync::sync_project,
                 connection::retry_credentials,
                 connection::provider_connect,

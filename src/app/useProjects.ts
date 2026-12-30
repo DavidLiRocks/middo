@@ -14,6 +14,7 @@ import {
   type ProjectChange,
   type Selection,
   type AddFailure,
+  type Issue,
 } from "../lib/projects";
 import { projects } from "../fixtures/projects";
 
@@ -33,6 +34,8 @@ function message(e: unknown) {
 export function useProjects() {
   const client = useQueryClient();
   const [selected, select] = useState<number | string>();
+  const [samples, setSamples] = useState(projects);
+  const [moving, setMoving] = useState<number>();
   const [paused, setPaused] = useState(new Set<string>());
   const [blocked, setBlocked] = useState(new Set<Provider>());
   const manual = useRef(new Set<number>());
@@ -126,7 +129,8 @@ export function useProjects() {
         id === active?.id ? refreshMs.active : refreshMs.inactive;
       return {
         queryKey: ["sync", host, id],
-        enabled: !paused.has(host) && !blocked.has(providerOf(host)),
+        enabled:
+          moving !== id && !paused.has(host) && !blocked.has(providerOf(host)),
         retry: false,
         staleTime: interval,
         refetchInterval: interval,
@@ -190,8 +194,57 @@ export function useProjects() {
         milestones: cache.data?.milestones ?? [],
       }
     : showSamples
-      ? (projects.find((p) => p.repo === selected) ?? projects[0])
+      ? (samples.find((p) => p.repo === selected) ?? samples[0])
       : undefined;
+  async function move(
+    issue: Issue,
+    target: Project["milestones"][number] | null,
+  ) {
+    if (showSamples && project) {
+      setSamples((old) =>
+        old.map((p) =>
+          p.repo !== project.repo
+            ? p
+            : {
+                ...p,
+                issues: p.issues.map((i) =>
+                  i.number === issue.number
+                    ? { ...i, milestone: target?.name }
+                    : i,
+                ),
+              },
+        ),
+      );
+      return;
+    }
+    if (!active || !issue.id || !issue.revision || (target && !target.id))
+      throw "Refresh the project before moving this issue.";
+    if (disconnected || needsCredentials || !navigator.onLine || job?.isPaused)
+      throw "Reconnect this project before moving issues.";
+    if (moving || job?.isFetching)
+      throw "Wait for the current refresh to finish.";
+    setMoving(active.id);
+    try {
+      await workspace.move({
+        project: active.id,
+        issue: issue.id,
+        revision: issue.revision,
+        destination: target?.id ? { milestone: target.id } : "unassigned",
+      });
+      client.setQueryData(["sync", active.host, active.id], "synced");
+      await Promise.all([
+        client.invalidateQueries(
+          { queryKey: ["cached", active.id] },
+          { throwOnError: true },
+        ),
+        reload(),
+      ]).catch(() => {
+        throw "Move accepted. Refresh to reload the project.";
+      });
+    } finally {
+      setMoving(undefined);
+    }
+  }
   const syncError = needsCredentials
     ? retry.variables === activeProvider && isCredentialError(retry.error)
       ? retry.error.credentials
@@ -228,6 +281,7 @@ export function useProjects() {
     saved,
     select,
     add,
+    move,
     change,
     link,
     error,

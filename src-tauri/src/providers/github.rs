@@ -29,7 +29,11 @@ fn failure(status: StatusCode, headers: &HeaderMap) -> &'static str {
 
 use std::sync::atomic::{AtomicI64, Ordering};
 static RETRY_AT: AtomicI64 = AtomicI64::new(0);
-async fn get(client: &Client, token: &str, path: &str) -> Result<reqwest::Response, &'static str> {
+pub(super) async fn get(
+    client: &Client,
+    token: &str,
+    path: &str,
+) -> Result<reqwest::Response, &'static str> {
     let now = time::OffsetDateTime::now_utc().unix_timestamp();
     if RETRY_AT.load(Ordering::Relaxed) > now {
         return Err("GitHub rate limit reached. Try again later.");
@@ -203,7 +207,7 @@ fn normalize(
     Ok(data)
 }
 
-async fn pages<T: serde::de::DeserializeOwned>(
+pub(super) async fn pages<T: serde::de::DeserializeOwned>(
     client: &Client,
     token: &str,
     path: &str,

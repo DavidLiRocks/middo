@@ -53,6 +53,12 @@ export type ProjectChange =
   | { kind: "up" | "down" | "remove" | "unlink" }
   | { kind: "rename"; alias: string };
 export const workspace = {
+  move: (action: {
+    project: number;
+    issue: number;
+    revision: string;
+    destination: { milestone: number } | "unassigned";
+  }) => invoke<void>("move_issue", { action }),
   change: (id: number, action: ProjectChange) =>
     invoke<void>("change_project", { id, action }),
   choose: (id: number) => invoke<Folder | null>("choose_directory", { id }),

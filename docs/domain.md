@@ -10,6 +10,12 @@ Rust normalizes provider issues and milestones. SQLite separates project members
 - Cache remote issues by stable identity. Retain display number, title, body, execution state and reason, milestone, labels, assignees, author, timestamps and URL. Exclude pull requests. Labels retain provider identity, name and color. Milestones carry identity, title, description, state, due date and completion counts. No Milestone represents a missing association.
 - Device SyncState tracks progress, freshness, baseline completion and incremental cursors. Clearing cache must preserve projects and personal ReadState and ReviewState.
 
+## Milestone assignment
+
+A move identifies one saved project, a stable issue ID, the displayed read revision and either a different milestone ID from that project or an explicit unassignment. A move never transfers an issue between repositories or sets a row position. Sort each group by open before closed, then descending update timestamp, then descending issue number.
+
+Require confirmation before a provider write. Reject stale revisions, missing targets, mismatched site credentials and unchanged assignments. Check the current remote issue against its cached identity, milestone and update timestamp before sending only the milestone change. A successful refresh publishes a new complete snapshot with the normal revision rules; it does not overwrite personal read history.
+
 ## Revisions
 
 Execution is open or closed. Reading compares the last read revision to current content. Review is absent, current or changed since review.

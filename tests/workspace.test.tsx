@@ -1,5 +1,12 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { act, cleanup, render, screen, within } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { App } from "../src/app/App";
 import { usePreferences } from "../src/app/preferences";
@@ -121,6 +128,223 @@ function mockDesktop(
     profile,
   });
 }
+
+it("orders each milestone by open state, latest update and descending issue number", async () => {
+  mockDesktop();
+  vi.spyOn(workspace, "list").mockResolvedValue([
+    {
+      id: 1,
+      name: "org/maps",
+      host: "github.com",
+      remote_id: 817,
+      unread: 0,
+      refreshed: 1,
+    },
+  ]);
+  vi.spyOn(workspace, "sync").mockResolvedValue("synced");
+  const issue = (number: number, closed: boolean, hour: number) => ({
+    ...projects[0].issues[0],
+    id: number,
+    number,
+    closed,
+    updated: `2026-01-01T${hour}:00:00Z`,
+    unread: false,
+    revision: "first",
+    milestone_id: 42,
+    milestone: "Release",
+  });
+  vi.spyOn(workspace, "cached").mockResolvedValue({
+    milestones: [{ id: 42, name: "Release", closed: false }],
+    issues: [
+      issue(12, true, 14),
+      issue(9, false, 12),
+      issue(24, false, 11),
+      issue(7, true, 15),
+      issue(10, false, 12),
+    ],
+  });
+  const { container } = render(<App />);
+  await screen.findByRole("button", { name: /Release/ });
+  expect(
+    Array.from(container.querySelectorAll<HTMLElement>("button.issue"), (row) =>
+      Number(row.dataset.number),
+    ),
+  ).toEqual([10, 9, 24, 7, 12]);
+});
+
+function dragIssue(
+  source: HTMLElement,
+  target: HTMLElement,
+  releaseY: number | null = 190,
+) {
+  const bounds = (el: Element, top: number, height: number) =>
+    vi
+      .spyOn(el, "getBoundingClientRect")
+      .mockReturnValue(new DOMRect(0, top, 300, height));
+  bounds(source, 30, 60);
+  bounds(source.closest(".scroll")!, 0, 500);
+  bounds(source.parentElement!, 0, 140);
+  bounds(target.parentElement!, 170, 60);
+  const point = {
+    clientX: 50,
+    clientY: 55,
+    button: 0,
+    isPrimary: true,
+    pointerId: 1,
+  };
+  fireEvent.pointerDown(source, point);
+  fireEvent.pointerMove(document, { ...point, clientY: 75 });
+  fireEvent.pointerMove(document, { ...point, clientY: 190 });
+  if (releaseY !== null)
+    fireEvent.pointerUp(document, { ...point, clientY: releaseY });
+}
+
+it.each([55, 520])(
+  "ignores a release in the source group or outside the list (y=%i)",
+  (y) => {
+    render(<App />);
+    const row = screen.getByRole("button", { name: /Resume uploads/ });
+    const target = screen.getByRole("button", { name: /Sharing/ });
+    dragIssue(row, target, y);
+    expect(target.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.getByLabelText("Move to milestone").textContent).toMatch(
+      /Offline/,
+    );
+    expect(screen.queryByRole("dialog")).toBeNull();
+  },
+);
+
+it("drags a sample into a collapsed milestone, opens it and keeps focus without IPC", async () => {
+  const remote = vi.spyOn(workspace, "move");
+  render(<App />);
+  const row = screen.getByRole("button", { name: /Resume uploads/ });
+  const target = screen.getByRole("button", { name: /Sharing/ });
+  expect(target.getAttribute("aria-expanded")).toBe("false");
+  dragIssue(row, target);
+  await waitFor(() =>
+    expect(target.getAttribute("aria-expanded")).toBe("true"),
+  );
+  const moved = within(target.parentElement!).getByRole("button", {
+    name: /Resume uploads/,
+  });
+  expect(document.activeElement).toBe(moved);
+  expect(moved.getAttribute("aria-current")).toBe("true");
+  expect(target.textContent).toContain("1/2");
+  expect(remote).not.toHaveBeenCalled();
+  expect(projects[0].issues[0].milestone).toMatch(/Offline/);
+});
+
+it("cancels a drag without changing groups and exposes filtered destinations by keyboard", async () => {
+  const user = userEvent.setup();
+  render(<App />);
+  const row = screen.getByRole("button", { name: /Resume uploads/ });
+  const target = screen.getByRole("button", { name: /Sharing/ });
+  dragIssue(row, target, null);
+  expect(target.parentElement?.className).toBe("dropTarget");
+  fireEvent.keyDown(document, { key: "Escape", code: "Escape" });
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(target.getAttribute("aria-expanded")).toBe("false");
+  await user.keyboard("/#248");
+  expect(screen.queryByRole("button", { name: /Sharing/ })).toBeNull();
+  screen.getByRole("button", { name: /Resume uploads/ }).focus();
+  await user.keyboard("m");
+  const dialog = within(screen.getByRole("dialog"));
+  expect(dialog.getByRole("option", { name: /Sharing/ })).toBeTruthy();
+  await user.selectOptions(dialog.getByRole("combobox"), "No Milestone");
+  await user.click(dialog.getByText("Move issue"));
+  expect(
+    screen.getByRole("button", { name: "Move to milestone" }).textContent,
+  ).toBe("No Milestone");
+  expect(
+    screen.getByRole<HTMLInputElement>("textbox", { name: "Search issues" })
+      .value,
+  ).toBe("#248");
+});
+
+it("confirms one remote move, handles denied access, then refreshes the revision and group counts", async () => {
+  mockDesktop("local");
+  const user = userEvent.setup();
+  const site = "https://work.test/code";
+  vi.spyOn(workspace, "list").mockResolvedValue([
+    {
+      id: 8,
+      name: "org/maps",
+      host: site,
+      remote_id: 817,
+      unread: 0,
+      refreshed: 1,
+    },
+  ]);
+  vi.spyOn(workspace, "sync").mockResolvedValue("synced");
+  let moved = false;
+  vi.spyOn(workspace, "cached").mockImplementation(async () => ({
+    issues: [
+      {
+        ...projects[0].issues[0],
+        id: 910,
+        revision: moved ? "second" : "first",
+        unread: false,
+        milestone_id: moved ? 43 : 42,
+        milestone: moved ? "Next" : "Now",
+      },
+    ],
+    milestones: [
+      { id: 42, name: "Now", closed: false },
+      { id: 43, name: "Next", closed: false },
+    ],
+  }));
+  const write = vi
+    .spyOn(workspace, "move")
+    .mockRejectedValueOnce("Check write access.")
+    .mockImplementation(async () => {
+      moved = true;
+    });
+  render(<App />);
+  const row = await screen.findByRole("button", { name: /Resume uploads/ });
+  const target = screen.getByRole("button", { name: /Next/ });
+  vi.useFakeTimers();
+  dragIssue(row, target);
+  // Let the drag sensor release its post-drop click suppression.
+  act(() => {
+    vi.advanceTimersByTime(60);
+  });
+  vi.useRealTimers();
+  const dialog = within(await screen.findByRole("dialog"));
+  expect(dialog.getByText(/updates org\/maps on GitLab/)).toBeTruthy();
+  expect(dialog.getByText(/updates org\/maps on GitLab/).textContent).toContain(
+    site,
+  );
+  expect(
+    dialog.getByRole<HTMLSelectElement>("combobox").selectedOptions[0].text,
+  ).toBe("Next");
+  expect(write).not.toHaveBeenCalled();
+  await user.click(dialog.getByText("Cancel"));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(write).not.toHaveBeenCalled();
+  await user.keyboard("m");
+  await user.selectOptions(screen.getByRole("combobox"), "Next");
+  await user.click(screen.getByText("Move issue"));
+  await screen.findByText("Check write access.");
+  expect(write).toHaveBeenCalledWith({
+    project: 8,
+    issue: 910,
+    revision: "first",
+    destination: { milestone: 43 },
+  });
+  expect(target.textContent).toContain("0/0");
+  await user.click(screen.getByText("Close"));
+  await user.click(screen.getByLabelText("Move to milestone"));
+  await user.selectOptions(screen.getByRole("combobox"), "Next");
+  await user.click(screen.getByText("Move issue"));
+  await waitFor(() => expect(target.textContent).toContain("0/1"));
+  expect(write).toHaveBeenCalledTimes(2);
+  expect(screen.getByLabelText("Move to milestone").textContent).toBe("Next");
+  expect(document.activeElement).toBe(
+    within(target.parentElement!).getByRole("button", {
+      name: /Resume uploads/,
+    }),
+  );
+});
 
 it("opens only fixtures in desktop sample mode and keeps keyboard navigation", async () => {
   const user = userEvent.setup();

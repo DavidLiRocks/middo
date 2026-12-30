@@ -35,7 +35,14 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useReading } from "./useReading";
 import { useProjects } from "./useProjects";
 import { Choice } from "../components/Menu";
-import { Reader, Status } from "../components/Reader";
+import { Reader } from "../components/Reader";
+import {
+  DraggableIssue,
+  DropGroup,
+  MilestoneDrag,
+  MoveDialog,
+  type MoveChoice,
+} from "../components/MilestoneMove";
 import { APP_NAME } from "../lib/native";
 import { usePreferences } from "./preferences";
 
@@ -129,7 +136,7 @@ function Sidebar({ model }: { model: Model }) {
               <button
                 className="w-full"
                 key={p.repo}
-                aria-pressed={p === current}
+                aria-pressed={p.repo === current?.repo}
                 onClick={() => select(p.repo)}
               >
                 <Icon />
@@ -247,6 +254,9 @@ function Workspace({
   const [query, search] = useState("");
   const [filter, filterBy] = useState("All");
   const [selection, pick] = useState<number>();
+  const [dragging, setDragging] = useState<Issue>();
+  const [choice, setChoice] = useState<MoveChoice>();
+  const [focusNumber, setFocusNumber] = useState<number>();
   const prefs = usePreferences();
   const [filtered, setFiltered] = useState<Record<string, boolean>>({});
   const { collapsed, fold } =
@@ -270,6 +280,7 @@ function Workspace({
     return {
       ...m,
       id,
+      target: project.milestones[index] ?? null,
       items: [] as Issue[],
       total: 0,
       done: 0,
@@ -304,7 +315,7 @@ function Workspace({
     count++;
   }
   const displayed = groups.filter(
-    (g) => g.items.length || (!term && filter === "All"),
+    (g) => dragging || g.items.length || (!term && filter === "All"),
   );
   for (const group of displayed) group.items.sort(order);
   const visible = groups.flatMap((g) => (g.shut ? [] : g.items));
@@ -315,6 +326,28 @@ function Workspace({
       pick(selected.id ?? selected.number);
   }, [selected, selection]);
   const reading = useReading(model.active?.id, selected);
+  const canMove =
+    project.milestones.length > 0 &&
+    !model.disconnected &&
+    !model.needsCredentials;
+  async function move(issue: Issue, destination: string) {
+    const group = groups.find((g) => g.id === destination);
+    if (!group) throw "Milestone no longer available. Refresh the project.";
+    await model.move(issue, group.target);
+    fold(group.id, false);
+    pick(issue.id ?? issue.number);
+    setChoice(undefined);
+    setFocusNumber(issue.number);
+  }
+  useEffect(() => {
+    if (focusNumber === undefined) return;
+    const row = list.current?.querySelector<HTMLButtonElement>(
+      `[data-number="${focusNumber}"]`,
+    );
+    row?.focus({ preventScroll: true });
+    row?.scrollIntoView({ block: "nearest" });
+    setFocusNumber(undefined);
+  }, [focusNumber]);
   function openIssue(i: Issue) {
     pick(i.id ?? i.number);
     reading.open(i);
@@ -332,7 +365,26 @@ function Workspace({
   }
   useEffect(() => {
     function key(e: KeyboardEvent) {
-      if (document.querySelector("[role=menu],dialog[open]")) return;
+      if (dragging || document.querySelector("[role=menu],dialog[open]"))
+        return;
+      if (
+        canMove &&
+        selected &&
+        e.key === "m" &&
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !e.altKey &&
+        e.target !== input.current
+      ) {
+        e.preventDefault();
+        const row = visible.find(
+          (i) =>
+            e.target instanceof HTMLElement &&
+            e.target.dataset.number === String(i.number),
+        );
+        setChoice({ issue: row ?? selected });
+        return;
+      }
       if (
         ((e.metaKey || e.ctrlKey) && e.key === "f") ||
         (e.key === "/" && e.target !== input.current)
@@ -433,9 +485,31 @@ function Workspace({
               <kbd>/</kbd>
             )}
           </label>
-          <div className="scroll" ref={list}>
+          <MilestoneDrag
+            list={list}
+            dragging={dragging}
+            setDragging={setDragging}
+            drop={(issue, destination) => {
+              if (
+                !canMove ||
+                groups
+                  .find((g) => g.id === destination)
+                  ?.items.some((i) => i.number === issue.number)
+              )
+                return;
+              if (model.active) setChoice({ issue, destination });
+              else void move(issue, destination);
+            }}
+          >
             {displayed.map((g) => (
-              <div key={g.id}>
+              <DropGroup
+                key={g.id}
+                id={g.id}
+                disabled={
+                  !!dragging &&
+                  g.items.some((i) => i.number === dragging.number)
+                }
+              >
                 <button
                   className="groupTitle"
                   aria-expanded={!g.shut}
@@ -454,45 +528,33 @@ function Workspace({
                 </button>
                 {!g.shut &&
                   g.items.map((i) => (
-                    <button
-                      className="issue"
+                    <DraggableIssue
+                      issue={i}
+                      enabled={canMove}
                       key={i.number}
-                      data-number={i.number}
-                      aria-current={selected === i}
+                      selected={selected === i}
                       onClick={() => openIssue(i)}
-                    >
-                      <Status closed={i.closed} />
-                      <span className="min-w-0 flex-1">
-                        <span className="line-clamp-2">{i.title}</span>
-                        <small>
-                          #{i.number}
-                          {i.labels.length > 0 && (
-                            <>
-                              <i />
-                              <span className="truncate">
-                                {i.labels.map((l) => l.name).join(", ")}
-                              </span>
-                            </>
-                          )}
-                          <time className="ml-auto">
-                            {new Date(i.updated).toLocaleDateString("en-US", {
-                              month: "short",
-                              day: "numeric",
-                              timeZone: "UTC",
-                            })}
-                          </time>
-                        </small>
-                      </span>
-                      {i.unread && <em aria-label="Unread" />}
-                    </button>
+                    />
                   ))}
                 {!g.shut && !g.items.length && (
                   <p className="empty">No issues</p>
                 )}
-              </div>
+              </DropGroup>
             ))}
             {!displayed.length && <p className="empty">No matching issues</p>}
-          </div>
+          </MilestoneDrag>
+          {choice && (
+            <MoveDialog
+              choice={choice}
+              groups={groups}
+              project={model.active}
+              cancel={() => {
+                setChoice(undefined);
+                setFocusNumber(choice.issue.number);
+              }}
+              move={move}
+            />
+          )}
         </section>
       </Panel>
       <Separator />
@@ -502,6 +564,7 @@ function Workspace({
             key={selected.id ?? selected.number}
             issue={selected}
             reading={reading}
+            move={canMove ? () => setChoice({ issue: selected }) : undefined}
           />
         ) : (
           <div className="blank">

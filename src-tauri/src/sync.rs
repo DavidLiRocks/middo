@@ -1,13 +1,13 @@
 use crate::{
     connection::{Access, Provider},
-    domain::CachedProject,
-    providers::{github, gitlab},
+    domain::{CachedProject, Issue, Snapshot},
+    providers::{github, gitlab, moves},
     storage::{self, Project, DB},
 };
 use sqlx::SqlitePool;
 use std::collections::HashMap;
 use tauri::{Manager, State};
-use tokio::sync::{Mutex, OnceCell, Semaphore};
+use tokio::sync::{Mutex, OnceCell, OwnedMutexGuard, Semaphore};
 
 #[derive(Default)]
 pub struct Workspace {
@@ -23,9 +23,32 @@ impl Access {
             Self::Gitlab(site, token) => gitlab::repository(site, token, remote).await,
         }
     }
+
+    async fn snapshot(
+        &self,
+        remote: i64,
+        name: &str,
+        cursor: Option<i64>,
+    ) -> Result<Snapshot, &'static str> {
+        match self {
+            Self::Github(token) => github::changes(token, name, cursor).await,
+            Self::Gitlab(site, token) => gitlab::changes(site, token, remote, cursor).await,
+        }
+    }
 }
 
 impl Workspace {
+    pub async fn lock_project(&self, id: i64) -> Result<OwnedMutexGuard<()>, &'static str> {
+        self.locks
+            .lock()
+            .await
+            .entry(id)
+            .or_default()
+            .clone()
+            .try_lock_owned()
+            .map_err(|_| "Project is busy. Wait for the current operation to finish.")
+    }
+
     pub async fn pool(&self, app: &tauri::AppHandle) -> Result<&SqlitePool, &'static str> {
         self.db
             .get_or_try_init(|| async {
@@ -98,10 +121,7 @@ pub async fn sync_project(
     id: i64,
     manual: bool,
 ) -> Result<SyncResult, &'static str> {
-    let lock = state.locks.lock().await.entry(id).or_default().clone();
-    let _guard = lock
-        .try_lock()
-        .map_err(|_| "Refresh already in progress.")?;
+    let _guard = state.lock_project(id).await?;
     let _permit = NETWORK
         .acquire()
         .await
@@ -124,14 +144,96 @@ pub async fn sync_project(
             .is_none_or(|t| started - t >= 86400 || t > started);
     let name = access.repository(p.remote_id).await?;
     let cursor = if full { None } else { p.cursor };
-    let data = match access {
-        Access::Github(token) => github::changes(token, &name, cursor).await?,
-        Access::Gitlab(site, token) => gitlab::changes(site, token, p.remote_id, cursor).await?,
-    };
+    let data = access.snapshot(p.remote_id, &name, cursor).await?;
     storage::save(pool, id, &name, &data, started, full, p.generation)
         .await
         .map_err(|_| DB)?;
     Ok(SyncResult::Synced)
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Destination {
+    Milestone(i64),
+    Unassigned,
+}
+
+#[derive(serde::Deserialize)]
+pub struct Move {
+    project: i64,
+    issue: i64,
+    revision: String,
+    destination: Destination,
+}
+
+impl Move {
+    fn validate<'a>(
+        &self,
+        cache: &'a CachedProject,
+    ) -> Result<(&'a Issue, Option<i64>), &'static str> {
+        let row = cache
+            .issues
+            .iter()
+            .find(|row| row.issue.id == self.issue && row.revision == self.revision)
+            .ok_or("The issue changed. Refresh before moving it.")?;
+        let target = match self.destination {
+            Destination::Milestone(id) if id > 0 && cache.milestones.iter().any(|m| m.id == id) => {
+                Some(id)
+            }
+            Destination::Milestone(_) => {
+                return Err("Milestone not found in this project. Refresh and try again.")
+            }
+            Destination::Unassigned => None,
+        };
+        if target == row.issue.milestone_id {
+            return Err("The issue is already in this milestone.");
+        }
+        Ok((&row.issue, target))
+    }
+}
+
+#[tauri::command]
+pub async fn move_issue(
+    app: tauri::AppHandle,
+    state: State<'_, Workspace>,
+    action: Move,
+) -> Result<(), &'static str> {
+    let id = action.project;
+    let _guard = state.lock_project(id).await?;
+    let _permit = NETWORK.acquire().await.map_err(|_| "Move unavailable.")?;
+    let pool = state.pool(&app).await?;
+    let p = storage::sync_target(pool, id)
+        .await
+        .map_err(|_| DB)?
+        .ok_or("Project not found.")?;
+    let session = Provider::for_host(&p.host).lock().read().await;
+    let access = session
+        .project_access(&p.host)
+        .await?
+        .ok_or("Reconnect this project before moving issues.")?;
+    let cache = storage::cached(pool, id).await.map_err(|_| DB)?;
+    let (issue, target) = action.validate(&cache)?;
+    let name = access.repository(p.remote_id).await?;
+    moves::assign(access, p.remote_id, &name, issue, target).await?;
+
+    // The remote change has committed. Never replay it on refresh failure.
+    const REFRESH: &str = "Move accepted remotely. Refresh to load the latest project data.";
+    let started = time::OffsetDateTime::now_utc().unix_timestamp();
+    let data = access
+        .snapshot(p.remote_id, &name, None)
+        .await
+        .map_err(|_| REFRESH)?;
+    if !data
+        .issues
+        .iter()
+        .any(|i| i.id == issue.id && i.milestone_id == target)
+        || target.is_some_and(|id| !data.milestones.iter().any(|m| m.id == id))
+    {
+        return Err(REFRESH);
+    }
+    storage::save(pool, id, &name, &data, started, true, p.generation)
+        .await
+        .map_err(|_| REFRESH)
 }
 
 #[tauri::command]
@@ -151,4 +253,50 @@ pub async fn set_issue_read(
     } else {
         Err("The issue changed during refresh. Check the latest version and try again.")
     }
+}
+
+#[test]
+fn moves_require_the_displayed_revision_and_a_different_project_milestone() {
+    use serde_json::json;
+    let cache = CachedProject {
+        issues: vec![crate::domain::CachedIssue {
+            issue: serde_json::from_value(json!({"id":910,"number":7,"title":"Issue","body":"","author":"a",
+              "closed":false,"milestone_id":42,"labels":[],"assignees":[],"created":"a","updated":"b","url":"url"})).unwrap(),
+            revision: "displayed".into(),
+            unread:false,
+        }],
+        milestones: vec![42,43].into_iter().map(|id| serde_json::from_value(json!({"id":id,"name":"Release","closed":true,"open_issues":0,"closed_issues":0})).unwrap()).collect(),
+    };
+    let action = |revision: &str, destination| {
+        serde_json::from_value::<Move>(
+            json!({"project":1,"issue":910,"revision":revision,"destination":destination}),
+        )
+        .unwrap()
+    };
+    for id in [42, 44, 0] {
+        assert!(action("displayed", json!({"milestone":id}))
+            .validate(&cache)
+            .is_err());
+    }
+    assert!(action("old", json!("unassigned")).validate(&cache).is_err());
+    assert_eq!(
+        action("displayed", json!("unassigned"))
+            .validate(&cache)
+            .unwrap()
+            .1,
+        None
+    );
+    assert_eq!(
+        action("displayed", json!({"milestone":43}))
+            .validate(&cache)
+            .unwrap()
+            .1,
+        Some(43)
+    );
+    tauri::async_runtime::block_on(async {
+        let workspace = Workspace::default();
+        let _guard = workspace.lock_project(1).await.unwrap();
+        assert!(workspace.lock_project(1).await.is_err());
+        assert!(workspace.lock_project(2).await.is_ok());
+    });
 }

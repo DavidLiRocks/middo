@@ -18,6 +18,8 @@ Project settings support local display names, persistent ordering and confirmed 
 
 **Phase 1 validation.** [macOS live-account checks](phase-1-validation.md) covered GitHub and self-managed GitLab discovery, synchronization, manual refresh, cached reading after restart and reconnection. GitHub checks also covered project management and local checkout actions. Remaining checks include keyring restoration with a GitHub fine-grained PAT and a self-managed GitLab PAT, and native validation on Windows and Linux.
 
-**Phase 2.** Add safe issue and milestone mutations, drag between milestones, revision-aware review, a derived Review Inbox and copying issue context as Markdown.
+**Milestone moves.** Drag an issue to another group in the same repository or use **M**. Saved projects require confirmation before updating GitHub or GitLab. macOS sample checks covered dragging into a collapsed group and keyboard cancellation. Automated tests cover provider requests and conflict handling. Live provider writes still need validation.
+
+**Phase 2.** Add further issue and milestone edits, revision-aware review, a derived Review Inbox and copying issue context as Markdown.
 
 **Later.** Consider starred project discovery, sidebar groups and pinning, more authentication methods, discussions, related issues, pull and merge requests, diffs, activity, mobile and optional personal data sync.

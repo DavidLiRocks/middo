@@ -40,6 +40,12 @@ GitLab project requests use numeric IDs. Project issues include both states and 
 
 Rust excludes concurrent sync for the same project and caps network jobs at two. Credential changes wait for active requests. Each run resolves the current repository name by ID, fetches all milestone pages and requests issues in both states. The adapter excludes pull requests and observes GitHub rate-limit headers. After the first full fetch, issue deltas use the previous start time minus two minutes. Manual refresh and daily reconciliation fetch all issues. Each collection is limited to 1,000 pages of 100. Failed requests and malformed pages abort before writing. A single transaction publishes both collections, project name and cursor. Only full issue fetches remove missing issues. Future cache clearing must invalidate sync metadata as well.
 
+## Moving issues between milestones
+
+React uses dnd-kit for pointer dragging and a shared destination dialog for keyboard and reader actions. Sample moves change session state only. For real projects, confirmation invokes `move_issue` with the saved project ID, stable issue ID, displayed revision and destination. Refresh, removal and moves share a per-project lock. Rust validates the cached assignment and destination, resolves the repository by ID and checks the current provider issue before writing. The remote read and write are separate requests, not an atomic compare-and-swap.
+
+`providers/moves.rs` resolves a GitHub milestone ID to its repository-local number and sends `milestone` (or `null`) via PATCH. GitLab requires an active token with `api` scope and uses the issue `iid` for PUT with `milestone_id` (or `0`). Both paths verify the returned assignment and check it again in a full snapshot before publishing. If the result is uncertain or the follow-up sync fails, keep the previous snapshot and ask the user to refresh. Never enqueue or automatically retry a mutation.
+
 ## Project settings and local checkouts
 
 Migration 0003 initializes sidebar positions from existing IDs. The projects module swaps adjacent positions in a SQLite write transaction. A nullable alias survives provider renames. Removal clears cache rows, sync metadata, alias, name and directory link and sets position to NULL. Retaining the stable identity keeps personal reading history available. Re-adding appends the repository and triggers a full refresh. A generation counter changes at removal, so a refresh or folder selection from an earlier membership cannot repopulate the project.
@@ -58,7 +64,7 @@ The useReading hook schedules local actions only on deliberate selection. It can
 
 ## Planned seams
 
-Keep a modular monolith. Typed commands will call Rust services and return normalized DTOs or actionable errors. Typed events can invalidate affected views while preserving selection and scroll. Introduce dnd-kit with milestone moves.
+Keep a modular monolith. Typed commands will call Rust services and return normalized DTOs or actionable errors. Typed events can invalidate affected views while preserving selection and scroll.
 
 Gate future remote writes by capabilities.
 

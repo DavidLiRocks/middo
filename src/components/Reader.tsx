@@ -48,9 +48,11 @@ function Code({ children }: { children?: ReactNode }) {
 export function Reader({
   issue: i,
   reading,
+  move,
 }: {
   issue: Issue;
   reading?: { toggle?: () => void; pending: boolean; error?: string };
+  move?: () => void;
 }) {
   return (
     <article>
@@ -97,8 +99,22 @@ export function Reader({
             </span>
           </div>
           <div className="meta">
-            <Milestone />
-            {i.milestone ?? "No Milestone"}
+            {move ? (
+              <button
+                onClick={move}
+                aria-label="Move to milestone"
+                title="Move to milestone (M)"
+                aria-keyshortcuts="m"
+              >
+                <Milestone />
+                {i.milestone ?? "No Milestone"}
+              </button>
+            ) : (
+              <>
+                <Milestone />
+                {i.milestone ?? "No Milestone"}
+              </>
+            )}
             {i.labels.map((l) => (
               <span key={l.name} className="tag">
                 {l.name}
