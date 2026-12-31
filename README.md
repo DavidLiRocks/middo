@@ -2,33 +2,49 @@
 
 Middo is a keyboard-friendly desktop reader for GitHub and GitLab issues. Switch repositories, scan open and closed issues by milestone, and read the original Markdown alongside the list. After the first sync, you can keep reading offline and see which issues changed when you reconnect.
 
-**Early development.** Middo reads from GitHub.com, GitLab.com and self-managed GitLab and keeps read status on your device. It excludes pull and merge requests. Editing, explicit review and a cross-project inbox are [planned](docs/roadmap.md). [Native testing](docs/phase-1-validation.md) has focused on macOS. Windows and Linux still need validation.
+**Early development.** Middo reads from GitHub.com, GitLab.com and self-managed GitLab and keeps read and review status on your device. It excludes pull and merge requests. You can create, edit and move issues between milestones. [Native testing](docs/phase-1-validation.md) has focused on macOS. Windows and Linux still need validation.
 
-## Try the reader without a GitHub account
+## Open Middo on macOS
 
-From a clone of this repository, use Node.js 26 and pnpm 12. The browser preview needs no Rust toolchain.
+To run from source, install Node.js 26, pnpm 12, stable Rust with Cargo and the Xcode Command Line Tools. See [desktop setup](CONTRIBUTING.md#desktop-setup) for other platforms. From the repository root:
 
 ```sh
 pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Open [localhost:1420](http://localhost:1420), select **Atlas**, press `/` and type `#248`. You should see “Resume uploads after a network interruption”. Press `Esc` to clear the search and browse the surrounding issues. All three sample projects work offline and have fixed unread indicators.
+`pnpm dev` opens a Middo desktop window. The sidebar shows **Samples only**, the version and `macos`. No browser, account or signing certificate is needed.
+
+To open Middo from Finder without a development server, build one of these apps, then double-click it in `src-tauri/target/debug/bundle/macos/`. Rebuild after changing the source.
+
+- `pnpm build:mac:local` → **Middo Local.app** for real GitHub and GitLab projects. No Apple development identity required.
+- `pnpm build:mac:sample` → **Middo.app** for samples only.
+
+**Browser preview (optional):** With just Node.js and pnpm, run `pnpm install --frozen-lockfile` and `pnpm dev:web`, then open [localhost:1420](http://localhost:1420). Stop `pnpm dev` first because both commands use the same port.
+
+## Try the reader without a GitHub account
+
+Select **Atlas**, press `/` and type `#248`. You should see “Resume uploads after a network interruption”. Press `Esc` to clear the search and browse the surrounding issues. All three sample projects work offline and have fixed unread indicators.
 
 | Action                            | Keyboard                             |
 | --------------------------------- | ------------------------------------ |
 | Select the previous or next issue | `↑` / `↓`                            |
+| Choose a different milestone      | `M`                                  |
 | Focus search                      | `/`, `Cmd+F` or `Ctrl+F`             |
 | Clear search                      | `Esc`                                |
 | Resize a pane                     | `Tab` to its divider, then `←` / `→` |
 
 Search matches titles, bodies and labels. A standalone issue number such as `#248` selects an exact match.
 
+Drag an issue to another milestone or **No Milestone**. In **Manual** mode, drag within a group or use **Option/Alt + ↑/↓** to set a personal order. **Sort issues** also offers Updated, Created and Number. Open issues always come first. Sample changes last only for this session.
+
 ## Read your own repositories
 
-Use the release app for your existing projects. If building from source, see [desktop setup and signing](CONTRIBUTING.md#desktop-setup). `pnpm tauri dev` opens only sample projects, without connecting to providers or reading saved credentials.
+Use the release app for your existing projects. If building from source, see [desktop setup and signing](CONTRIBUTING.md#desktop-setup). `pnpm dev` opens only sample projects, without connecting to providers or reading saved credentials.
 
-To test real sync in an **isolated development workspace**, stop the browser preview, [configure Apple Development signing on macOS](CONTRIBUTING.md#macos-signing), then run:
+In **Middo Local**, choose **GitHub** or **GitLab**. Enter the GitLab site address if needed. Choose **Use GitHub CLI** or **Use GitLab CLI** once to reconnect automatically on launch with the same CLI account. If upgrading from a version without automatic reconnection, do this once per provider. **Disconnect** turns it off. Pasted tokens work only for the current session.
+
+For live development with persistent credentials, stop any desktop or browser development server, [configure Apple Development signing on macOS](CONTRIBUTING.md#macos-signing), then run:
 
 ```sh
 pnpm dev:live
@@ -39,11 +55,19 @@ The development workspace starts empty. It never imports release credentials or 
 - **GitHub.com:** Use a fine-grained personal access token granting read-only **Issues** and **Metadata** access to selected repositories.
 - **GitLab:** Keep `https://gitlab.com` or enter the HTTPS address of your organization’s GitLab installation, then paste a personal access token from that site with `read_api`.
 
-Search by name or path, check the projects you want to follow, then confirm the count with **Add**. Only those projects appear in the sidebar and sync. Use **+ Add project** to choose more later. No local checkout is required.
+Search by name or path, or paste a repository’s HTTPS URL. Check the projects you want to follow, then confirm the count with **Add**. Only those projects sync. Sample data disappears when you add the first project and returns when you remove the last. Use **+ Add project** to choose more later. No local checkout is required.
 
 The first complete sync marks existing issues read. After that, new or changed issues get a dot. Select one and keep the window focused for a second to mark it read, or use the reader toolbar.
 
-**Local privacy.** Middo stores each provider’s token separately in the OS keyring. The SQLite cache contains plaintext issue content, including private issues. Disconnecting removes only the selected provider’s local token and leaves cached projects readable.
+Open **Review Inbox** to find new or changed issue content across repositories. **Mark reviewed** clears the displayed revision locally, even offline. Reading alone doesn't dismiss it. See the [guide](docs/guide.md#review-inbox) for details.
+
+Use **+** to create an issue or the pencil beside an issue number to edit its title, Markdown, labels and assignees. Provider writes require explicit submission and permission. Use **Issues — Read and write** on GitHub or `api` on GitLab only if you need these features. Read-only tokens still work for browsing.
+
+Use **Manage milestones** to create, edit, close or reopen a release. GitLab group milestones stay read-only.
+
+Expand **Comments and activity** below an issue to read the discussion, add a comment or reply with a quote. Previously loaded discussions are available offline.
+
+**Local privacy.** Release and live development builds store each provider’s token separately in the OS keyring. Middo Local uses memory only for credentials. All three keep separate SQLite caches with plaintext issue content, including private issues. Disconnecting leaves cached projects readable.
 
 See the [desktop guide](docs/guide.md) for token setup, refresh, project removal and optional links to local checkouts.
 

@@ -14,6 +14,33 @@ type Props = {
   error: string;
 };
 
+// A pasted URL is a local filter, never a destination for credentials.
+function repositoryFilter(term: string, site: string) {
+  if (!term.includes("://")) {
+    const text = term.toLowerCase();
+    return (r: Discovery["repositories"][number]) =>
+      r.full_name.toLowerCase().includes(text) ||
+      r.display_name?.toLowerCase().includes(text);
+  }
+  if (
+    !/^https:\/\/[^/]/i.test(term) ||
+    /[\\@?#%\s]/.test(term) ||
+    term.split("/").some((part) => part === "." || part === "..") ||
+    !URL.canParse(term)
+  )
+    return () => false;
+  const url = new URL(term);
+  const prefix = site + "/";
+  if (!url.href.startsWith(prefix)) return () => false;
+  const path = url.href
+    .slice(prefix.length)
+    .replace(/\/$/, "")
+    .replace(/\.git$/i, "")
+    .toLowerCase();
+  return (r: Discovery["repositories"][number]) =>
+    r.full_name.toLowerCase() === path;
+}
+
 export function ProjectPicker({
   data,
   projects,
@@ -35,13 +62,13 @@ export function ProjectPicker({
   const checked = new Set(
     selected.filter((p) => p.host === host).map((p) => p.remote),
   );
-  const term = query.trim().toLowerCase();
+  const term = query.trim();
+  const matches = repositoryFilter(term, data.site ?? "https://github.com");
   const rows = data.repositories.filter(
     (r) =>
       (filter === "All" ||
         (filter === "Selected" ? checked.has(r.id) : added.has(r.id))) &&
-      (r.full_name.toLowerCase().includes(term) ||
-        r.display_name?.toLowerCase().includes(term)),
+      matches(r),
   );
   const first = rows.find((r) => !added.has(r.id));
   const count = data.repositories.length;
@@ -92,8 +119,8 @@ export function ProjectPicker({
         aria-label={`Find ${singular}`}
         placeholder={
           data.site
-            ? "Search by project, group or path"
-            : "Search by owner or repository"
+            ? "Search projects or paste a GitLab URL"
+            : "Search repositories or paste a GitHub URL"
         }
         value={query}
         onChange={(e) => {

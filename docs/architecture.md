@@ -4,13 +4,21 @@
 
 One Tauri 2 executable embeds a Vite React app. Strict TypeScript in src/app owns navigation and presentation. Zustand saves theme and milestone expansion in webview storage. react-resizable-panels saves dimensions. src/fixtures supplies only sample projects. Real projects use typed commands in src/lib/projects.ts. Search and ordering operate on display data.
 
+`pnpm dev` starts Tauri, whose development hook runs `pnpm dev:web` to serve the frontend. The same frontend command works alone for browser previews. `pnpm build:mac:sample` embeds the built frontend in a debug bundle with the macOS identifier `app.middo.desktop.sample` so Finder can distinguish it from the release app.
+
 Tailwind and semantic CSS variables style native controls, Radix menus and Lucide icons. React Markdown uses unified with remark-gfm, rehype-sanitize and rehype-highlight. Raw HTML is skipped. Links and images render as text until controlled platform opening and image privacy options exist. The packaged CSP limits connections to IPC and restricts image sources.
 
-`src/lib/native.ts` invokes `app_info` and expects `version`, `platform` and `profile` strings serialized by Rust. The webview waits for `liveDev` or `release` before requesting projects; a missing or failed response leaves only fixtures. Browser preview bypasses IPC. No filesystem, shell or provider permissions are granted to the webview.
+`src/lib/native.ts` invokes `app_info` and expects `version`, `platform` and `profile` strings serialized by Rust. The webview waits for `local`, `liveDev` or `release` before requesting projects. These profiles show samples only after a successful empty project list. Initial lookup failures offer retry instead of showing fixtures. Browser preview bypasses IPC. No filesystem, shell or provider permissions are granted to the webview.
 
 Rust selects the profile once at launch. Tauri development (including `dev --release`) and debug bundles default to `sample`, which registers only `app_info` and never initializes a workspace. Only a development server build accepts `--live-dev`. Its `liveDev` namespace is `app.middo.desktop.dev`. A non-debug build with Tauri's custom protocol selects `release` (`app.middo.desktop`) regardless of the flag. The namespace determines both Tauri's data directory and the keyring service. A webview cannot select or change it.
 
-The GitHub and GitLab dialogs share a desktop connection component. An uncontrolled password input is cleared on submission and when the GitLab site changes. The PAT crosses typed IPC once and is never returned or put in React state. `provider_connect`, `provider_discover` and `provider_disconnect` accept a closed provider enum (`github` or `gitlab`). Only `provider_connect` for GitLab takes a site URL, together with a newly supplied token. Discovery and disconnect never accept a destination for a saved credential.
+`pnpm build:mac:local` opts a packaged macOS debug build into the `local` profile via the `local-workspace` feature. It embeds the frontend, uses `app.middo.desktop.local` for SQLite and skips all Middo keyring operations. Disconnect and quit discard the in-memory session. The feature does not change dev server or release behavior.
+
+The GitHub and GitLab dialogs share a desktop connection component. An uncontrolled password input is cleared on submission and when the GitLab site changes. A manually entered PAT crosses typed IPC once and is never returned or put in React state. Connection commands accept a closed provider enum (`github` or `gitlab`). The two connect commands accept a GitLab site URL. Discovery and disconnect never accept a destination for a saved credential.
+
+Only `local` accepts `provider_connect_cli`. An explicit button requests a login from a fixed native command on a blocking thread. Rust selects the executable from known installation directories, clears ambient credentials and checks the exit status and token shape without logging output. `gh` targets GitHub.com; `glab` receives only the canonical root hostname of the validated HTTPS site. A custom port or installation path requires manual entry. The same site object is used for discovery and session binding. The webview receives discovery data, never the CLI token.
+
+After successful CLI discovery, Local upserts one `cli_connections` row per provider (migration 0004). This stores only the provider, canonical host and numeric account ID. Existing projects do not create bindings. The first sync or discovery in a new process shares a lazy lookup via the provider's `OnceCell`. Rust validates the saved destination, reads a fresh CLI token and checks the account ID without enumerating repositories. The GitLab check also validates the PAT owner, activity and scopes. Failed lookups pause that provider until explicit retry, replacement or restart. Disconnect and successful manual-token replacement clear the binding under the same provider lock before updating the in-memory session.
 
 `connection.rs` serializes operations with a separate Tokio read/write lock per provider and runs blocking keyring calls off the async executor. The `github.com` and `gitlab.com` entries under the active service use Keychain, Windows Credential Manager or Linux Secret Service. The GitLab entry stores a single validated site and token together, so changing either replaces the pair in one write. A legacy bare token is bound only to `https://gitlab.com`. No plaintext fallback exists.
 
@@ -22,17 +30,37 @@ Both adapters use a shared HTTPS client configuration with redirects disabled. O
 
 `providers/gitlab.rs` validates an HTTPS base URL for GitLab.com or a self-managed site. It preserves ports and installation paths, rejects userinfo, query strings and fragments, and appends `/api/v4`. TLS uses the system trust store. `GET /personal_access_tokens/self` checks activity, API read access and token owner against `GET /user`. `GET /projects?membership=true` loads up to 100 pages of 100 projects. The adapter constructs page requests itself; credentials never follow provider-supplied links. The normalized `site` is returned with discovery and, on a failed refresh of a saved GitLab site, with a safe `message` for recovery.
 
-`ProjectPicker` filters paths and display names locally. Pending selections survive searches and provider switches only while the dialog is open. Confirmation invokes `add_project` for each selected `(host, remote)` pair. Rust resolves the current name by immutable ID before adding membership. Successful additions survive partial failures; only failed rows remain selected for retry. Discovery alone never schedules issue sync.
+`ProjectPicker` filters paths and display names locally. An HTTPS repository URL must match the connected origin, installation path and complete discovered repository path. No requests target the pasted URL. Pending selections survive searches and provider switches only while the dialog is open. Confirmation invokes `add_project` for each selected `(host, remote)` pair. Rust resolves the current name by immutable ID before adding membership. Successful additions survive partial failures; only failed rows remain selected for retry. Discovery alone never schedules issue sync.
 
 ## Project storage and refresh
 
-The Rust sync module opens one SQLx SQLite pool in the app data directory and runs embedded migrations on first use. Project membership is unique by host and remote ID. The existing `host` column uses `github.com` for GitHub and the complete normalized HTTPS site for GitLab. This keeps provider identities distinct without changing existing rows. Rust compares the host to the saved site and uses only the keyring destination for network access. Issues and milestones store normalized JSON per stable ID. A separate sync row holds last success, last full refresh and incremental cursor. A missing sync row requires a full fetch. Local cache survives credential removal. There is no database encryption or token column.
+The Rust sync module opens one SQLx SQLite pool in the app data directory and runs embedded migrations on first use. Project membership is unique by host and remote ID. The existing `host` column uses `github.com` for GitHub and the complete normalized HTTPS site for GitLab. This keeps provider identities distinct without changing existing rows. Rust compares the host to the connected site and uses only the destination bound to that credential for network access. Issues and milestones store normalized JSON per stable ID. A separate sync row holds last success, last full refresh and incremental cursor. A missing sync row requires a full fetch. Local cache survives credential removal. There is no database encryption or token column.
 
 TanStack Query schedules typed IPC requests on startup, addition, stale selection, focus and reconnect. The default intervals in useProjects.ts are 60 seconds active and five minutes inactive. The selected project reads SQLite independently of network availability. Successful sync invalidates its snapshot and the project list. A missing or mismatched credential returns `disconnected` and pauses that site. A credential read failure pauses the entire provider. SQLite reads and read-state writes remain available in both cases. Successful connection, credential retry or token replacement invalidates only the matching site's sync queries. Selection keys use remote identity.
 
 GitLab project requests use numeric IDs. Project issues include both states and use `updated_after` for incremental refresh. The adapter fetches project and inherited milestones and resolves issue label names to IDs and colors using the project labels endpoint when needed. SQLite derives milestone counts after merging the issue delta, so group totals reflect only the current project.
 
 Rust excludes concurrent sync for the same project and caps network jobs at two. Credential changes wait for active requests. Each run resolves the current repository name by ID, fetches all milestone pages and requests issues in both states. The adapter excludes pull requests and observes GitHub rate-limit headers. After the first full fetch, issue deltas use the previous start time minus two minutes. Manual refresh and daily reconciliation fetch all issues. Each collection is limited to 1,000 pages of 100. Failed requests and malformed pages abort before writing. A single transaction publishes both collections, project name and cursor. Only full issue fetches remove missing issues. Future cache clearing must invalidate sync metadata as well.
+
+## Moving issues between milestones
+
+Same-group sorting is independent of remote moves. React retains each project's sort mode as a layout preference. `order_issues` validates the complete permutation of one milestone and state under a SQLite write lock, including rows hidden by filters. Migration 0005 stores stable IDs and positions outside the replaceable cache. Sync drops positions for removed or regrouped issues. No provider access is needed.
+
+React uses dnd-kit for pointer dragging and a shared destination dialog for keyboard and reader actions. Sample moves change session state only. For real projects, confirmation invokes `move_issue` with the saved project ID, stable issue ID, displayed revision and destination. Refresh, removal and moves share a per-project lock. Rust validates the cached assignment and destination, resolves the repository by ID and checks the current provider issue before writing. The remote read and write are separate requests, not an atomic compare-and-swap.
+
+`providers/moves.rs` resolves a GitHub milestone ID to its repository-local number and sends `milestone` (or `null`) via PATCH. GitLab requires an active token with `api` scope and uses the issue `iid` for PUT with `milestone_id` (or `0`). Both paths verify the returned assignment and check it again in a full snapshot before publishing. If the result is uncertain or the follow-up sync fails, keep the previous snapshot and ask the user to refresh. Never enqueue or automatically retry a mutation.
+
+## Issue writes
+
+`edit_issue` uses the project lock and connection checks used for milestone moves. `providers/issues.rs` builds a partial GitHub PATCH or GitLab PUT. GitLab assignees resolve by exact username, and description edits include the provider lock version when supplied. A successful response must identify the same issue. The full refresh verifies all requested fields and publishes actual provider state, even when a field was ignored.
+
+`create_issue` shares the locked repository operation and full refresh. Rust validates the target, translates GitHub milestone numbers and posts once. The reported ID and number must match a refreshed issue before React reveals its actual group.
+
+`save_milestone` compares the displayed milestone fields to both cache and provider before sending a partial update. GitHub uses the current milestone number and UTC dates, GitLab the project milestone ID and calendar dates. Only project-scoped GitLab responses qualify for writes. Both paths require a matching refresh.
+
+## Issue activity
+
+`cached_activity` reads migration 0006's per-issue JSON. `refresh_activity` and `post_comment` share the project lock, displayed revision and provider identity checks. Rust combines paginated GitHub issue comments and events or reads GitLab notes, including system notes. It validates timestamps and unique keys, sorts chronologically and replaces the cache only after a complete load. Posting requires the returned comment ID to appear in the refreshed conversation. React renders comments through the reader's sanitized Markdown path and treats system text as plain text.
 
 ## Project settings and local checkouts
 
@@ -48,11 +76,15 @@ Migration 0002 adds a revision to each cached issue. Rust backfills existing row
 
 Both personal tables reference projects directly and survive cache replacement. The issue_read_status view compares the last read fingerprint to the cached revision for both list dots and sidebar totals. An explicit unread removes the read record. The set_issue_read command checks project, issue ID and displayed revision under a SQLite write lock. A mismatch rejects the write and the UI reloads local data. No provider request is involved.
 
+## Review Inbox
+
+Migration 0007 separates first-snapshot baselines from explicit reviews. The `review` module seeds upgraded projects with a committed sync row. Every issue upsert stores the current review fingerprint in the sync transaction. The `review_inbox` view joins current issues to active memberships and compares content to the last explicit review or the initial baseline. `inbox` returns summary rows without descriptions. `mark_reviewed` stores the displayed fingerprints locally. React opens a result by project and stable issue ID, clears filters, expands the actual cached milestone and focuses the issue.
+
 The useReading hook schedules local actions only on deliberate selection. It cancels the timer on selection or revision changes, window blur, hidden documents and explicit actions. Returning focus starts a fresh one-second interval. Read changes invalidate the selected cache and project summaries.
 
 ## Planned seams
 
-Keep a modular monolith. Typed commands will call Rust services and return normalized DTOs or actionable errors. Typed events can invalidate affected views while preserving selection and scroll. Introduce dnd-kit with milestone moves.
+Keep a modular monolith. Typed commands will call Rust services and return normalized DTOs or actionable errors. Typed events can invalidate affected views while preserving selection and scroll.
 
 Gate future remote writes by capabilities.
 

@@ -2,8 +2,12 @@ use reqwest::Client;
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
+pub mod activity;
 pub mod github;
 pub mod gitlab;
+pub mod issues;
+pub mod milestones;
+pub mod moves;
 
 #[derive(Deserialize, Serialize)]
 struct Account {
@@ -31,6 +35,10 @@ pub struct Discovery {
 }
 
 impl Discovery {
+    pub fn account_id(&self) -> u64 {
+        self.account.id
+    }
+
     fn new(account: Account, mut repositories: Vec<Repository>) -> Self {
         repositories.sort_by_key(|r| r.id);
         repositories.dedup_by_key(|r| r.id);

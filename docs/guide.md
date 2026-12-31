@@ -6,13 +6,25 @@ The release app uses your original projects, cached issues, reading history and 
 
 **Samples only** means this build cannot connect to providers or open saved projects. A **Dev** suffix next to the platform identifies a separate development workspace; removing a token or project there does not remove it from the release app. See [desktop setup](../CONTRIBUTING.md#desktop-setup) for the launch commands.
 
+## Middo Local
+
+The **Local** suffix identifies a standalone Mac workspace with its own cache. Open **GitHub** or **GitLab**. For GitLab, check the HTTPS site address first. Choose **Use GitHub CLI** or **Use GitLab CLI** to read the existing login for that host, or enter a personal access token as described below and choose **Connect with token**.
+
+CLI connections require `gh` with `auth token --no-refresh` support or `glab` with a personal access token for that host. Middo looks in `/opt/homebrew/bin`, `/usr/local/bin` and `~/.local/bin`. For a GitLab installation path or a custom port, enter a token instead.
+
+After a successful CLI connection, Middo Local remembers the provider, site and numeric account ID, never the token. On restart, cached issues appear immediately while Middo checks the matching CLI login in the background and refreshes saved projects. If you used an older build, choose **Use GitHub CLI** or **Use GitLab CLI** once per provider to enable this.
+
+If reconnection fails, check the network and CLI login, then choose **Retry** above the list. Middo will not switch accounts automatically. To approve a new account, open the provider in the sidebar, choose **Edit connection** and connect again.
+
+**Disconnect** stops automatic reconnection for that provider without changing its CLI login or removing cached issues. Successfully connecting with a pasted token also turns off automatic reconnection. That token lasts only until disconnect or quit. The keyring instructions below apply only to release and live development builds.
+
 ## Appearance
 
 Choose **Appearance** near the bottom of the sidebar to follow your system or use **Light** or **Dark**. Middo remembers your choice on this device. The gray highlight marks the selected project or issue. A blue outline shows keyboard focus, and a blue dot marks an unread issue.
 
 ## Discover GitHub repositories
 
-1. Create a [fine-grained PAT](https://github.com/settings/personal-access-tokens/new) with an expiration date. Select a resource owner and the repositories to browse. Grant **Issues — Read-only** and **Metadata — Read-only**. A metadata-only token supports discovery but may fail to sync. No write permissions are needed.
+1. Create a [fine-grained PAT](https://github.com/settings/personal-access-tokens/new) with an expiration date. Select a resource owner and the repositories to browse. Grant **Issues — Read-only** and **Metadata — Read-only** for reading and local review. A metadata-only token supports discovery but may fail to sync. To publish issues, milestone changes or comments, change **Issues** to **Read and write**.
 2. Open GitHub in the desktop sidebar and paste the PAT into the password field. Connect verifies the account and loads accessible repository metadata before saving the credential.
 3. Search by owner or name. If a repository is missing, check the selected owner, repository access and any organization approval requirements. Reopen GitHub or choose Refresh to fetch again.
 4. Check the repositories you want, then confirm the selection as described below.
@@ -23,7 +35,7 @@ One GitHub.com account is supported. Replace token changes the saved credential 
 ## Discover GitLab projects
 
 1. Open **GitLab** in the desktop sidebar. In **GitLab site URL**, keep `https://gitlab.com` or enter your organization’s GitLab base URL. Include any custom port and installation path, for example `https://git.example.com:8443/tools/gitlab`. Leave off project paths and `/api/v4`.
-2. On that same site, open your avatar → **Edit profile → Access → Personal access tokens**. Choose **Legacy token** if prompted. Set an expiration date and select only [`read_api`](https://docs.gitlab.com/security/tokens/access_token_scopes/). Middo needs no write access.
+2. On that same site, open your avatar → **Edit profile → Access → Personal access tokens**. Choose **Legacy token** if prompted. Set an expiration date and select [`read_api`](https://docs.gitlab.com/security/tokens/access_token_scopes/) for reading and local review. Use the broader `api` scope only if you want to publish issues, milestone changes or comments.
 3. Check the site address before pasting the personal access token and pressing **Enter**. Middo verifies the token, account and project list before saving the address and token together in the OS keyring.
 4. Check the site and username and search by display name or path, including nested namespaces such as `studio/mobile`. The list includes projects you’re a member of, not every public project on the site. Choose **Refresh** to reload it.
 
@@ -45,7 +57,7 @@ On macOS, a new signing identity can cause Keychain to ask again, including the 
 
 After connecting, the project picker opens with nothing selected. You can also use **+ Add project** in the sidebar and choose **GitHub** or **GitLab**. The available list is not your workspace.
 
-1. Search by name, owner, group or project path. Check a row or press **Enter** in search to toggle the first available result. Use **↓** to enter the list, **↑** and **↓** to move, and **Space** to toggle.
+1. Search by name, owner, group or project path, or paste the full HTTPS repository URL, optionally ending in `.git`. The URL must match a discovered repository on the connected site. Check a row or press **Enter** in search to toggle the first available result. Use **↓** to enter the list, **↑** and **↓** to move, and **Space** to toggle.
 2. Selections survive changes to the search and provider. **Selected** shows your pending choices for the current site. **Added** lists already saved projects from the results. These cannot be added twice.
 3. Check the total, then click **Add 2 projects** (the label reflects the count) or press **Cmd+Enter** / **Ctrl+Enter**. **Esc** clears the search first, then closes the picker. **Cancel** discards pending selections without disconnecting. If only some additions succeed, the others stay selected for retry.
 
@@ -53,9 +65,11 @@ Middo opens the first successfully added project and syncs only saved projects. 
 
 ## Organize projects
 
-GitHub and GitLab projects share one sidebar. Short names expand to paths when needed to distinguish projects. Hover for the full path. Use **…** beside a saved project to open Project settings. Save a local display name or clear it to use the repository name. Move up and Move down change the sidebar order. The selected issue stays open. Sample projects collapse by default when real projects are present.
+GitHub and GitLab projects share one sidebar. Samples appear only when the workspace has no saved projects. Adding the first project hides all samples, even when offline or disconnected. Removing the last project brings them back.
 
-**Remove project** requires confirmation. Middo drops the cached issues, milestones, sync progress, display name and directory link. It keeps the repository identity, read history and milestone expansion preferences so you can add it again. Removal leaves the remote repository, local files and account connection untouched.
+Short names expand to paths when needed to distinguish projects. Hover for the full path. Use **…** beside a saved project to open Project settings. Save a local display name or clear it to use the repository name. Move up and Move down change the sidebar order. The selected issue stays open.
+
+**Remove project** requires confirmation. Middo drops the cached issues, activity, milestones, sync progress, display name and directory link. It keeps the repository identity, read and review history and milestone expansion preferences so you can add it again. Removal leaves the remote repository, local files and account connection untouched.
 
 ### Optional local checkout (GitHub only)
 
@@ -67,6 +81,44 @@ The macOS shortcuts use Finder, Terminal and Visual Studio Code. Windows targets
 
 ## Reading issues
 
+Within each milestone, including **No Milestone**, open issues precede closed ones. **Sort issues** switches between **Manual** (default), **Updated**, **Created** and **Number**. Automatic modes show newest or highest first. Ties use the higher issue number. Read status does not affect the order.
+
+Manual starts in update order. Drag onto the upper or lower half of a row in the same group and state, or focus a row and press **Option/Alt + ↑/↓**. The line shows where it will land. Saved projects remember positions locally, even offline or after switching sort modes. New arrivals follow ranked rows. Sample positions last for the session.
+
 The first complete sync starts with existing issues read. Upgraded projects use the last successfully cached snapshot as their baseline. New issues and changed revisions show a dot and contribute to the sidebar count, even when closed.
 
 Select an issue by clicking or using the arrow keys and keep it visible in the focused window for one second to mark it read. Automatic previews and refreshes leave it alone. Use **Mark as read** or **Mark as unread** in the reader toolbar for immediate control. Both work offline and affect only this local workspace. Marking an issue unread keeps it unread until the next deliberate visit or manual action.
+
+## Review Inbox
+
+Open **Review Inbox** in the sidebar to see items across saved repositories, most recently updated first. Search by project, number, title or reason. Use the arrow keys and Enter to open an issue, or Escape to go back. Middo switches projects, clears list filters and expands the destination.
+
+The first complete sync (or the last cached snapshot on upgrade) establishes a starting point. **New** means first seen afterward. **Changed** and **Changed since review** track title, description, open/closed state and state reason. Comments, labels and assignments do not trigger review.
+
+Reading does not clear an item. **Mark reviewed** records the displayed content on this device and removes it from the inbox if it is current. It does not mark the issue read, close it or send anything. Both actions work offline. Sample reviews last only for this session.
+
+## Comments and activity
+
+Expand **Comments and activity** below an issue for GitHub comments and events or GitLab comments and system notes. Use **Refresh activity** for a fresh copy. Loaded discussions remain in the unencrypted project cache, separate from read status. Internal and confidential GitLab notes are excluded.
+
+Choose **Add comment** or **Reply**. A reply is an editable Markdown quote in a new issue comment, not a nested thread. Check the project and issue number, then choose **Post comment**. GitLab lines starting with `/` are blocked to avoid quick actions. If delivery is uncertain, copy the draft and check activity before posting again. There is no offline send queue.
+
+## Manage milestones
+
+Use **Manage milestones** above the list. Keep **New milestone** selected or choose an existing one. Enter a title, optional description and due date. For an existing milestone, check or clear **Closed**, then confirm with **Close milestone** or **Reopen milestone**. Neither action changes issue state. GitLab group milestones are visible but not editable here. Use a project account with milestone management rights. Changes to saved projects require a live connection and write access.
+
+## Move an issue
+
+Drag an issue onto another group in the same project. Empty and collapsed milestones accept drops, including groups hidden by a search or filter. **No Milestone** removes the assignment. Press **Esc** to stop dragging. Alternatively, focus an issue and press **M**, or click its milestone in the reader, then choose a destination.
+
+For a saved project, check the repository, issue and destination, then choose **Move issue** to update GitHub or GitLab. **Cancel** leaves the issue unchanged. Your account and token must allow the change. Sample moves stay in memory and never contact a provider.
+
+After a successful move, Middo expands the destination and focuses the issue in its normal sort order. A cross-group drop does not set a manual position. If the issue changed, refresh before retrying. If Middo cannot confirm the result or reports that the provider accepted the change but refresh failed, refresh and check the assignment first. Middo keeps the previous complete snapshot and never queues offline edits.
+
+## Create an issue
+
+Choose **+** above the issue list, enter a title and optionally add Markdown, labels, assignees and a milestone. Check the target before choosing **Create issue**. Middo clears search and filters and focuses the new row. If the result is uncertain, copy your draft, cancel and refresh before starting another issue. Nothing is queued offline. Samples are session-only.
+
+## Edit an issue
+
+Choose the pencil beside the issue number. Edit the title, Markdown description, labels or assignees. Use one label or username per line. Clearing a list removes those assignments. Check the repository and choose **Save changes** to submit; **Cancel** or **Esc** discards the draft. Sample edits last only until quit. Saved projects require the same write access as milestone moves. If the provider reports a conflict or partial result, copy the draft before closing, refresh and check which fields changed.

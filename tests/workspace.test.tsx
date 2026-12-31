@@ -1,5 +1,12 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { act, cleanup, render, screen, within } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { App } from "../src/app/App";
 import { usePreferences } from "../src/app/preferences";
@@ -24,7 +31,7 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
   vi.restoreAllMocks();
-  usePreferences.setState({ collapsed: {}, theme: "System" });
+  usePreferences.setState({ collapsed: {}, theme: "System", sorts: {} });
 });
 it("renders GFM and navigates issues and projects", async () => {
   const user = userEvent.setup();
@@ -111,7 +118,370 @@ import { desktop, github, gitlab } from "../src/lib/native";
 import { workspace, type Saved } from "../src/lib/projects";
 import { waitFor } from "@testing-library/react";
 
-function mockDesktop(profile: "sample" | "liveDev" | "release" = "release") {
+it("edits sample details without writing to a provider and cancels safely", async () => {
+  const user = userEvent.setup();
+  const edit = vi.spyOn(workspace, "edit");
+  render(<App />);
+  await user.click(screen.getByLabelText("Edit issue"));
+  await user.clear(screen.getByLabelText("Title"));
+  expect(
+    screen.getByRole<HTMLButtonElement>("button", { name: "Save changes" })
+      .disabled,
+  ).toBe(true);
+  await user.click(screen.getByText("Cancel"));
+  await user.click(screen.getByLabelText("Edit issue"));
+  await user.type(screen.getByLabelText("Title"), " revised");
+  await user.clear(screen.getByLabelText("Description"));
+  await user.type(screen.getByLabelText("Description"), "**new note**");
+  await user.type(screen.getByLabelText("Labels"), "{Enter}plan");
+  await user.type(screen.getByLabelText("Assignees"), "@alex");
+  await user.click(screen.getByText("Save changes"));
+  expect(screen.getByRole("heading", { level: 1 }).textContent).toMatch(
+    /revised$/,
+  );
+  expect(screen.getByText("new note").tagName).toBe("STRONG");
+  expect(screen.getByText("@alex")).toBeTruthy();
+  expect(screen.getByText("plan")).toBeTruthy();
+  expect(edit).not.toHaveBeenCalled();
+});
+
+it("creates a sample issue under a collapsed milestone and reveals it outside search", async () => {
+  const user = userEvent.setup();
+  const send = vi.spyOn(workspace, "create");
+  render(<App />);
+  await user.keyboard("/no-such-title");
+  const button = screen.getByLabelText("New issue");
+  button.focus();
+  await user.keyboard("{Enter}");
+  await user.click(screen.getByText("Cancel"));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  await user.click(button);
+  await user.type(screen.getByLabelText("Title"), "Add a map");
+  await user.selectOptions(
+    screen.getByLabelText("Milestone"),
+    projects[0].milestones[2].name,
+  );
+  await user.click(screen.getByText("Create issue"));
+  await screen.findByRole("heading", { name: "Add a map" });
+  expect(document.activeElement?.textContent).toContain("Add a map");
+  expect(screen.getByLabelText("Move to milestone").textContent).toContain(
+    "Sharing",
+  );
+  expect(send).not.toHaveBeenCalled();
+});
+
+it("preserves the draft and blocks duplicate posts after an uncertain creation in an empty project", async () => {
+  mockDesktop();
+  const user = userEvent.setup();
+  vi.spyOn(workspace, "list").mockResolvedValue([
+    {
+      id: 1,
+      name: "org/maps",
+      host: "github.com",
+      remote_id: 817,
+      unread: 0,
+      refreshed: 1,
+    },
+  ]);
+  vi.spyOn(workspace, "cached").mockResolvedValue({
+    issues: [],
+    milestones: [],
+  });
+  vi.spyOn(workspace, "sync").mockResolvedValue("synced");
+  const send = vi
+    .spyOn(workspace, "create")
+    .mockRejectedValue("Could not confirm the change.");
+  render(<App />);
+  await screen.findByText(/Updated /);
+  await user.click(screen.getByLabelText("New issue"));
+  await user.type(screen.getByLabelText("Title"), "First issue");
+  const submit = screen.getByText<HTMLButtonElement>("Create issue");
+  await user.click(submit);
+  await screen.findByRole("alert");
+  expect(screen.getByDisplayValue("First issue")).toBeTruthy();
+  expect(submit.disabled).toBe(true);
+  expect(send).toHaveBeenCalledWith(
+    1,
+    { title: "First issue", body: "", labels: [], assignees: [] },
+    null,
+  );
+  expect(send).toHaveBeenCalledTimes(1);
+});
+
+it("manages sample releases without changing issue state or writing remotely", async () => {
+  const user = userEvent.setup();
+  const save = vi.spyOn(workspace, "saveMilestone");
+  render(<App />);
+  const button = screen.getByLabelText("Manage milestones");
+  button.focus();
+  await user.keyboard("{Enter}");
+  await user.type(screen.getByLabelText("Title"), "New cycle");
+  fireEvent.change(screen.getByLabelText("Due date"), {
+    target: { value: "2027-01-21" },
+  });
+  await user.click(screen.getByText("Create milestone"));
+  expect(screen.getByText("New cycle")).toBeTruthy();
+  await waitFor(() => expect(document.activeElement).toBe(button));
+  await user.click(button);
+  await user.selectOptions(
+    screen.getByLabelText("Choose milestone"),
+    projects[0].milestones[0].name,
+  );
+  await user.clear(screen.getByLabelText("Title"));
+  await user.type(screen.getByLabelText("Title"), "Renamed");
+  await user.click(screen.getByText("Save changes"));
+  expect(screen.getByLabelText("Move to milestone").textContent).toBe(
+    "Renamed",
+  );
+  for (const action of ["Close milestone", "Reopen milestone"]) {
+    await user.click(button);
+    await user.selectOptions(
+      screen.getByLabelText("Choose milestone"),
+      "Renamed",
+    );
+    await user.click(
+      within(screen.getByRole("dialog")).getByLabelText("Closed"),
+    );
+    await user.click(screen.getByText(action));
+  }
+  const group = screen.getByText("Renamed", { selector: ".groupTitle" });
+  expect(group.textContent).toContain("2/5");
+  expect(save).not.toHaveBeenCalled();
+});
+
+it("shows inherited GitLab milestones without edit actions", async () => {
+  mockDesktop();
+  const user = userEvent.setup();
+  vi.spyOn(workspace, "list").mockResolvedValue([
+    {
+      id: 1,
+      name: "org/maps",
+      host: "https://git.test",
+      remote_id: 817,
+      unread: 0,
+      refreshed: 1,
+    },
+  ]);
+  vi.spyOn(workspace, "cached").mockResolvedValue({
+    issues: [],
+    milestones: [{ id: 18, name: "Shared", closed: false, inherited: true }],
+  });
+  vi.spyOn(workspace, "sync").mockResolvedValue("synced");
+  render(<App />);
+  await screen.findByText("Shared");
+  await user.click(screen.getByLabelText("Manage milestones"));
+  await user.selectOptions(screen.getByLabelText("Choose milestone"), "18");
+  expect(screen.getByText(/Inherited milestones are read-only/)).toBeTruthy();
+  expect(screen.getByLabelText("Title").matches(":disabled")).toBe(true);
+  expect(screen.queryByText("Save changes")).toBeNull();
+});
+
+it("quotes a sample comment and keeps replies separate from other issues", async () => {
+  const user = userEvent.setup();
+  const send = vi.spyOn(workspace, "comment");
+  render(<App />);
+  await user.click(screen.getByText("Comments and activity"));
+  expect(screen.getByText(/added this to/)).toBeTruthy();
+  const reply = screen.getByText("Reply");
+  reply.focus();
+  await user.keyboard("{Enter}");
+  const draft = screen.getByLabelText<HTMLTextAreaElement>("Comment");
+  expect(document.activeElement).toBe(draft);
+  expect(draft.value).toContain("> Maya Chen:");
+  await user.keyboard("Yes, on restart.");
+  await user.click(screen.getByText("Post comment"));
+  await screen.findByText("Yes, on restart.");
+  await waitFor(() => expect(document.activeElement).toBe(reply));
+  await user.keyboard("{ArrowDown}");
+  expect(screen.getByRole("heading", { level: 1 }).textContent).toContain(
+    "pending changes",
+  );
+  const activity = screen.getByText("Comments and activity");
+  activity.focus();
+  await user.keyboard("{Enter}");
+  expect(screen.getByText("No activity yet.")).toBeTruthy();
+  expect(document.activeElement).toBe(activity);
+  await user.keyboard("{ArrowUp}");
+  expect(screen.getByRole("heading", { level: 1 }).textContent).toContain(
+    "Resume uploads",
+  );
+  await user.click(screen.getByText("Comments and activity"));
+  expect(screen.getByText("Yes, on restart.")).toBeTruthy();
+  expect(send).not.toHaveBeenCalled();
+});
+
+it("keeps cached activity inert on failure and binds comments to the displayed revision", async () => {
+  mockDesktop();
+  const user = userEvent.setup();
+  vi.spyOn(workspace, "list").mockResolvedValue([
+    {
+      id: 1,
+      name: "org/maps",
+      host: "github.com",
+      remote_id: 817,
+      unread: 0,
+      refreshed: 1,
+    },
+  ]);
+  vi.spyOn(workspace, "cached").mockResolvedValue({
+    issues: [
+      {
+        ...projects[0].issues[0],
+        id: 92,
+        revision: "read:v1:test",
+        unread: false,
+        milestone_id: null,
+        milestone: undefined,
+      },
+    ],
+    milestones: [],
+  });
+  vi.spyOn(workspace, "sync").mockResolvedValue("synced");
+  vi.spyOn(workspace, "cachedActivity").mockResolvedValue([
+    {
+      author: "Alex",
+      key: "n:1",
+      body: "![hidden](https://example.test/test) [link](javascript:evil())",
+      system: false,
+      created: "2026-06-01",
+    },
+  ]);
+  const refresh = vi
+    .spyOn(workspace, "refreshActivity")
+    .mockRejectedValue("Network unavailable.");
+  const send = vi
+    .spyOn(workspace, "comment")
+    .mockRejectedValue("Change accepted. Check activity.");
+  render(<App />);
+  await screen.findByText("Comments and activity");
+  expect(refresh).not.toHaveBeenCalled();
+  await user.click(screen.getByText("Comments and activity"));
+  await screen.findByText(/Showing cached/);
+  expect(document.querySelector(".entry img,.entry a")).toBeNull();
+  await user.click(screen.getByText("Add comment"));
+  await user.type(screen.getByLabelText("Comment"), "A draft");
+  const post = screen.getByText<HTMLButtonElement>("Post comment");
+  await user.click(post);
+  await screen.findByText(/Change accepted/);
+  expect(send).toHaveBeenCalledWith(
+    { project: 1, issue: 92, revision: "read:v1:test" },
+    "A draft",
+  );
+  expect(post.disabled).toBe(true);
+  expect(screen.getByDisplayValue("A draft")).toBeTruthy();
+});
+
+it("opens a sample inbox result by keyboard, reviews it and resurfaces edited content", async () => {
+  const user = userEvent.setup();
+  const mark = vi.spyOn(workspace, "review");
+  const inbox = vi.spyOn(workspace, "inbox");
+  render(<App />);
+  const button = screen.getByLabelText("Review Inbox");
+  expect(screen.getByTitle("Needs review").textContent).toBe("4");
+  await user.click(button);
+  expect(document.activeElement).toBe(screen.getByLabelText("Search inbox"));
+  await user.keyboard("Beacon{ArrowDown}{Enter}");
+  await screen.findByRole("heading", { name: "Group alerts by service" });
+  await waitFor(() =>
+    expect(document.activeElement?.textContent).toContain("Group alerts"),
+  );
+  expect(screen.getByTitle("Needs review").textContent).toBe("4");
+  await user.click(screen.getByText("Mark reviewed"));
+  expect(screen.getByTitle("Needs review").textContent).toBe("3");
+  await user.click(screen.getByLabelText("Edit issue"));
+  await user.type(screen.getByLabelText("Title"), " again");
+  await user.click(screen.getByText("Save changes"));
+  expect(screen.getByTitle("Needs review").textContent).toBe("4");
+  await user.click(button);
+  expect(screen.getByText(/Beacon · #91 · Changed since review/)).toBeTruthy();
+  await user.click(screen.getByLabelText("Close inbox"));
+  await waitFor(() => expect(document.activeElement).toBe(button));
+  expect(mark).not.toHaveBeenCalled();
+  expect(inbox).not.toHaveBeenCalled();
+});
+
+it("jumps across disconnected projects with the same issue number and reviews only the displayed copy", async () => {
+  mockDesktop();
+  const user = userEvent.setup();
+  const saved = [
+    {
+      id: 1,
+      name: "org/maps",
+      host: "github.com",
+      remote_id: 817,
+      unread: 0,
+      refreshed: 1,
+    },
+    {
+      id: 2,
+      name: "org/maps",
+      host: "https://git.test",
+      remote_id: 817,
+      unread: 0,
+      refreshed: 1,
+    },
+  ];
+  vi.spyOn(workspace, "list").mockResolvedValue(saved);
+  vi.spyOn(workspace, "sync").mockResolvedValue("disconnected");
+  let reviewed = false;
+  vi.spyOn(workspace, "inbox").mockImplementation(async () =>
+    reviewed
+      ? []
+      : [
+          {
+            project: 2,
+            issue: 92,
+            number: 5,
+            closed: false,
+            title: "GitLab entry",
+            updated: "2026-01-01",
+            reason: "New",
+          },
+        ],
+  );
+  vi.spyOn(workspace, "cached").mockImplementation(async (id) => ({
+    issues: [
+      {
+        ...projects[0].issues[0],
+        id: 92,
+        number: 5,
+        revision: "read-5",
+        unread: false,
+        review_revision: "review-5",
+        reviewed: id === 2 && reviewed,
+        title: id === 2 ? "GitLab entry" : "GitHub entry",
+        milestone_id: id === 2 ? 42 : null,
+        milestone: id === 2 ? "Closed release" : undefined,
+      },
+    ],
+    milestones: [{ id: 42, name: "Closed release", closed: true }],
+  }));
+  const mark = vi.spyOn(workspace, "review").mockImplementation(async () => {
+    reviewed = true;
+  });
+  render(<App />);
+  await screen.findByRole("heading", { name: "GitHub entry" });
+  await user.click(screen.getByLabelText("Review Inbox"));
+  await user.click(await screen.findByText(/git.test\/org\/maps · #5/));
+  await screen.findByRole("heading", { name: "GitLab entry" });
+  await waitFor(() =>
+    expect(document.activeElement?.textContent).toContain("GitLab entry"),
+  );
+  await user.click(screen.getByText("Mark reviewed"));
+  expect(mark).toHaveBeenCalledWith({
+    project: 2,
+    issue: 92,
+    revision: "read-5",
+    review_revision: "review-5",
+  });
+  await screen.findByText("Reviewed");
+  await user.click(screen.getByLabelText("Review Inbox"));
+  await screen.findByText("Nothing needs review.");
+});
+
+function mockDesktop(
+  profile: "sample" | "liveDev" | "local" | "release" = "release",
+) {
   vi.spyOn(desktop, "available").mockReturnValue(true);
   return vi.spyOn(desktop, "info").mockResolvedValue({
     version: "0.1.0",
@@ -119,6 +489,259 @@ function mockDesktop(profile: "sample" | "liveDev" | "release" = "release") {
     profile,
   });
 }
+
+it("orders each milestone by open state, latest update and descending issue number", async () => {
+  mockDesktop();
+  vi.spyOn(workspace, "list").mockResolvedValue([
+    {
+      id: 1,
+      name: "org/maps",
+      host: "github.com",
+      remote_id: 817,
+      unread: 0,
+      refreshed: 1,
+    },
+  ]);
+  vi.spyOn(workspace, "sync").mockResolvedValue("synced");
+  const issue = (number: number, closed: boolean, hour: number) => ({
+    ...projects[0].issues[0],
+    id: number,
+    number,
+    closed,
+    updated: `2026-01-01T${hour}:00:00Z`,
+    unread: false,
+    revision: "first",
+    milestone_id: 42,
+    milestone: "Release",
+  });
+  vi.spyOn(workspace, "cached").mockResolvedValue({
+    milestones: [{ id: 42, name: "Release", closed: false }],
+    issues: [
+      issue(12, true, 14),
+      issue(9, false, 12),
+      issue(24, false, 11),
+      issue(7, true, 15),
+      issue(10, false, 12),
+    ],
+  });
+  const { container } = render(<App />);
+  await screen.findByRole("button", { name: /Release/ });
+  expect(
+    Array.from(container.querySelectorAll<HTMLElement>("button.issue"), (row) =>
+      Number(row.dataset.number),
+    ),
+  ).toEqual([10, 9, 24, 7, 12]);
+});
+
+it("reorders in a milestone by pointer and keyboard and remembers the order across sort modes", async () => {
+  const user = userEvent.setup();
+  const write = vi.spyOn(workspace, "move");
+  render(<App />);
+  const row = screen.getByRole("button", { name: /Resume uploads/ });
+  const neighbor = screen.getByRole("button", { name: /Show pending changes/ });
+  const first = () => row.parentElement!.querySelector("button.issue");
+  vi.spyOn(neighbor, "getBoundingClientRect").mockReturnValue(
+    new DOMRect(0, 90, 300, 50),
+  );
+  vi.useFakeTimers();
+  dragIssue(row, neighbor, 130);
+  act(() => {
+    vi.advanceTimersByTime(60);
+  });
+  vi.useRealTimers();
+  await waitFor(() => expect(first()).toBe(neighbor));
+  expect(document.activeElement).toBe(row);
+  const change = async (name: string) => {
+    screen.getByLabelText("Sort issues").focus();
+    await user.keyboard("{Enter}");
+    await user.click(await screen.findByRole("menuitemradio", { name }));
+  };
+  for (const name of ["Number", "Created", "Updated"]) {
+    await change(name);
+    expect(first()).toBe(row);
+  }
+  await change("Manual");
+  expect(first()).toBe(neighbor);
+  row.focus();
+  await user.keyboard("{Alt>}{ArrowUp}{/Alt}");
+  await waitFor(() => expect(first()).toBe(row));
+  expect(write).not.toHaveBeenCalled();
+});
+
+function dragIssue(
+  source: HTMLElement,
+  target: HTMLElement,
+  releaseY: number | null = 190,
+) {
+  const bounds = (el: Element, top: number, height: number) =>
+    vi
+      .spyOn(el, "getBoundingClientRect")
+      .mockReturnValue(new DOMRect(0, top, 300, height));
+  bounds(source, 30, 60);
+  bounds(source.closest(".scroll")!, 0, 500);
+  bounds(source.parentElement!, 0, 140);
+  if (target.parentElement !== source.parentElement)
+    bounds(target.parentElement!, 170, 60);
+  const point = {
+    clientX: 50,
+    clientY: 55,
+    button: 0,
+    isPrimary: true,
+    pointerId: 1,
+  };
+  fireEvent.pointerDown(source, point);
+  fireEvent.pointerMove(document, { ...point, clientY: 75 });
+  fireEvent.pointerMove(document, { ...point, clientY: 190 });
+  if (releaseY !== null)
+    fireEvent.pointerUp(document, { ...point, clientY: releaseY });
+}
+
+it.each([55, 520])(
+  "ignores a release in the source group or outside the list (y=%i)",
+  (y) => {
+    render(<App />);
+    const row = screen.getByRole("button", { name: /Resume uploads/ });
+    const target = screen.getByRole("button", { name: /Sharing/ });
+    dragIssue(row, target, y);
+    expect(target.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.getByLabelText("Move to milestone").textContent).toMatch(
+      /Offline/,
+    );
+    expect(screen.queryByRole("dialog")).toBeNull();
+  },
+);
+
+it("drags a sample into a collapsed milestone, opens it and keeps focus without IPC", async () => {
+  const remote = vi.spyOn(workspace, "move");
+  render(<App />);
+  const row = screen.getByRole("button", { name: /Resume uploads/ });
+  const target = screen.getByRole("button", { name: /Sharing/ });
+  expect(target.getAttribute("aria-expanded")).toBe("false");
+  dragIssue(row, target);
+  await waitFor(() =>
+    expect(target.getAttribute("aria-expanded")).toBe("true"),
+  );
+  const moved = within(target.parentElement!).getByRole("button", {
+    name: /Resume uploads/,
+  });
+  expect(document.activeElement).toBe(moved);
+  expect(moved.getAttribute("aria-current")).toBe("true");
+  expect(target.textContent).toContain("1/2");
+  expect(remote).not.toHaveBeenCalled();
+  expect(projects[0].issues[0].milestone).toMatch(/Offline/);
+});
+
+it("cancels a drag without changing groups and exposes filtered destinations by keyboard", async () => {
+  const user = userEvent.setup();
+  render(<App />);
+  const row = screen.getByRole("button", { name: /Resume uploads/ });
+  const target = screen.getByRole("button", { name: /Sharing/ });
+  dragIssue(row, target, null);
+  expect(target.parentElement?.className).toBe("dropTarget");
+  fireEvent.keyDown(document, { key: "Escape", code: "Escape" });
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(target.getAttribute("aria-expanded")).toBe("false");
+  await user.keyboard("/#248");
+  expect(screen.queryByRole("button", { name: /Sharing/ })).toBeNull();
+  screen.getByRole("button", { name: /Resume uploads/ }).focus();
+  await user.keyboard("m");
+  const dialog = within(screen.getByRole("dialog"));
+  expect(dialog.getByRole("option", { name: /Sharing/ })).toBeTruthy();
+  await user.selectOptions(dialog.getByRole("combobox"), "No Milestone");
+  await user.click(dialog.getByText("Move issue"));
+  expect(
+    screen.getByRole("button", { name: "Move to milestone" }).textContent,
+  ).toBe("No Milestone");
+  expect(
+    screen.getByRole<HTMLInputElement>("textbox", { name: "Search issues" })
+      .value,
+  ).toBe("#248");
+});
+
+it("confirms one remote move, handles denied access, then refreshes the revision and group counts", async () => {
+  mockDesktop("local");
+  const user = userEvent.setup();
+  const site = "https://work.test/code";
+  vi.spyOn(workspace, "list").mockResolvedValue([
+    {
+      id: 8,
+      name: "org/maps",
+      host: site,
+      remote_id: 817,
+      unread: 0,
+      refreshed: 1,
+    },
+  ]);
+  vi.spyOn(workspace, "sync").mockResolvedValue("synced");
+  let moved = false;
+  vi.spyOn(workspace, "cached").mockImplementation(async () => ({
+    issues: [
+      {
+        ...projects[0].issues[0],
+        id: 910,
+        revision: moved ? "second" : "first",
+        unread: false,
+        milestone_id: moved ? 43 : 42,
+        milestone: moved ? "Next" : "Now",
+      },
+    ],
+    milestones: [
+      { id: 42, name: "Now", closed: false },
+      { id: 43, name: "Next", closed: false },
+    ],
+  }));
+  const write = vi
+    .spyOn(workspace, "move")
+    .mockRejectedValueOnce("Check write access.")
+    .mockImplementation(async () => {
+      moved = true;
+    });
+  render(<App />);
+  const row = await screen.findByRole("button", { name: /Resume uploads/ });
+  const target = screen.getByRole("button", { name: /Next/ });
+  vi.useFakeTimers();
+  dragIssue(row, target);
+  // Let the drag sensor release its post-drop click suppression.
+  act(() => {
+    vi.advanceTimersByTime(60);
+  });
+  vi.useRealTimers();
+  const dialog = within(await screen.findByRole("dialog"));
+  expect(dialog.getByText(/updates org\/maps on GitLab/)).toBeTruthy();
+  expect(dialog.getByText(/updates org\/maps on GitLab/).textContent).toContain(
+    site,
+  );
+  expect(
+    dialog.getByRole<HTMLSelectElement>("combobox").selectedOptions[0].text,
+  ).toBe("Next");
+  expect(write).not.toHaveBeenCalled();
+  await user.click(dialog.getByText("Cancel"));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(write).not.toHaveBeenCalled();
+  await user.keyboard("m");
+  await user.selectOptions(screen.getByRole("combobox"), "Next");
+  await user.click(screen.getByText("Move issue"));
+  await screen.findByText("Check write access.");
+  expect(write).toHaveBeenCalledWith({
+    project: 8,
+    issue: 910,
+    revision: "first",
+    destination: { milestone: 43 },
+  });
+  expect(target.textContent).toContain("0/0");
+  await user.click(screen.getByText("Close"));
+  await user.click(screen.getByLabelText("Move to milestone"));
+  await user.selectOptions(screen.getByRole("combobox"), "Next");
+  await user.click(screen.getByText("Move issue"));
+  await waitFor(() => expect(target.textContent).toContain("0/1"));
+  expect(write).toHaveBeenCalledTimes(2);
+  expect(screen.getByLabelText("Move to milestone").textContent).toBe("Next");
+  expect(document.activeElement).toBe(
+    within(target.parentElement!).getByRole("button", {
+      name: /Resume uploads/,
+    }),
+  );
+});
 
 it("opens only fixtures in desktop sample mode and keeps keyboard navigation", async () => {
   const user = userEvent.setup();
@@ -146,6 +769,25 @@ it("keeps the workspace closed if native metadata fails", async () => {
   await screen.findByText("Desktop info unavailable");
   expect(screen.queryByRole("button", { name: "Add project" })).toBeNull();
   expect(list).not.toHaveBeenCalled();
+  expect(screen.queryByText("Sample projects")).toBeNull();
+});
+
+it("waits for a confirmed empty workspace before showing any samples", async () => {
+  const user = userEvent.setup();
+  mockDesktop("local");
+  vi.spyOn(workspace, "list")
+    .mockRejectedValueOnce("Cannot load saved projects")
+    .mockResolvedValue([]);
+  render(<App />);
+  expect(screen.queryByText("Sample projects")).toBeNull();
+  await screen.findByText("Cannot load saved projects");
+  expect(screen.getByText("v0.1.0 · macos · Local")).toBeTruthy();
+  expect(screen.queryByText("Sample data")).toBeNull();
+  expect(screen.queryByText("Atlas")).toBeNull();
+  expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
+  await user.click(screen.getByText("Retry"));
+  await screen.findByText("Sample projects");
+  expect(screen.getByText("Atlas")).toBeTruthy();
 });
 
 it("waits for explicit live development before opening its workspace", async () => {
@@ -211,15 +853,21 @@ it("adds a discovered repository, keeps cached issues through a failed refresh a
     )
     .mockResolvedValue("synced");
   render(<App />);
+  await user.click(await screen.findByText("Beacon"));
   await user.click(await screen.findByRole("button", { name: "GitHub" }));
   await user.click(await screen.findByRole("checkbox", { name: "org/live" }));
+  expect(screen.getByText("Sample projects")).toBeTruthy();
   await user.click(screen.getByText("Add 1 project"));
   expect(workspace.add).toHaveBeenCalledWith("github.com", 77);
   await screen.findByRole("heading", { name: "Cached issue" });
+  expect(screen.queryByText("Sample projects")).toBeNull();
+  expect(screen.queryByText("Beacon")).toBeNull();
+  expect(screen.queryByText("Sample data")).toBeNull();
   expect(sync).toHaveBeenCalledWith(5, false);
   expect(screen.queryByLabelText("Unread")).toBeNull();
   fail("Network unavailable");
   await screen.findByText("Network unavailable");
+  expect(screen.queryByText("Sample projects")).toBeNull();
   expect(screen.getByRole("heading", { name: "Cached issue" })).toBeTruthy();
   cache.mockResolvedValue({
     ...base,
@@ -336,6 +984,14 @@ it("keeps the reader selected through organization and confirms removal before s
   expect(screen.getByTitle("team/two").getAttribute("aria-pressed")).toBe(
     "true",
   );
+  expect(screen.queryByText("Sample projects")).toBeNull();
+  await user.click(screen.getByLabelText("Settings for team/two"));
+  await user.click(screen.getByText("Remove project…"));
+  await user.click(screen.getByText("Remove from Middo"));
+  await screen.findByText("Sample projects");
+  expect(screen.getByText("Atlas")).toBeTruthy();
+  expect(screen.getByText("Sample data")).toBeTruthy();
+  expect(screen.queryByTitle("team/two")).toBeNull();
 });
 
 it("links only a chosen matching remote, opens it by project ID and unlinks locally", async () => {
@@ -442,6 +1098,61 @@ it("treats a standalone #number as an exact lookup even when other issues mentio
   expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
     "Follow-up",
   );
+});
+
+it("keeps the cache visible during Local startup and restores moves after a CLI retry", async () => {
+  mockDesktop("local");
+  const user = userEvent.setup();
+  const host = "https://work.test";
+  vi.spyOn(workspace, "list").mockResolvedValue([
+    { id: 5, host, remote_id: 77, name: "org/tools", unread: 0, refreshed: 1 },
+  ]);
+  vi.spyOn(workspace, "cached").mockResolvedValue({
+    issues: [
+      {
+        ...projects[0].issues[0],
+        id: 910,
+        revision: "original",
+        unread: false,
+        milestone_id: 42,
+        milestone: "Now",
+      },
+    ],
+    milestones: [{ id: 42, name: "Now", closed: false }],
+  });
+  let failRestore!: () => void;
+  const first = new Promise<"credentialsUnavailable">((resolve) => {
+    failRestore = () => resolve("credentialsUnavailable");
+  });
+  const sync = vi
+    .spyOn(workspace, "sync")
+    .mockReturnValueOnce(first)
+    .mockResolvedValue("synced");
+  const retry = vi.spyOn(gitlab, "retryCredentials").mockResolvedValue(host);
+  const cli = vi.spyOn(gitlab, "connectCli");
+  const write = vi.spyOn(workspace, "move");
+  render(<App />);
+  const row = await screen.findByRole("button", { name: /Resume uploads/ });
+  expect(screen.getByText("Checking GitLab connection…")).toBeTruthy();
+  expect(screen.queryByText("Sample projects")).toBeNull();
+  expect(screen.queryByLabelText("Move to milestone")).toBeNull();
+  failRestore();
+  await screen.findByText(/GitLab CLI reconnect failed/);
+  row.focus();
+  await user.keyboard("m");
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(retry).not.toHaveBeenCalled();
+  screen.getByLabelText("Retry credential access").focus();
+  await user.keyboard("{Enter}");
+  await screen.findByLabelText("Move to milestone");
+  expect(retry).toHaveBeenCalledOnce();
+  expect(sync).toHaveBeenCalledTimes(2);
+  expect(cli).not.toHaveBeenCalled();
+  expect(row.getAttribute("aria-current")).toBe("true");
+  row.focus();
+  await user.keyboard("m");
+  expect(screen.getByRole("dialog")).toBeTruthy();
+  expect(write).not.toHaveBeenCalled();
 });
 
 it("pauses refresh after disconnect and refreshes the cached workspace on reconnect", async () => {
@@ -607,6 +1318,7 @@ it("pauses a denied provider across focus changes and retries only the saved sit
   ]);
   await user.click(screen.getByText("project-3"));
   await screen.findByText("GitLab disconnected · Cached data");
+  expect(screen.queryByText("Sample projects")).toBeNull();
   expect(screen.getByRole("heading", { name: "Cached trail" })).toBeTruthy();
 });
 

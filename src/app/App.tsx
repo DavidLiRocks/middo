@@ -18,13 +18,15 @@ import {
   ChevronRight,
   Search,
   ListFilter,
+  ArrowDownWideNarrow,
   SunMoon,
   Database,
   PanelLeft,
+  Plus,
   X,
   Milestone,
 } from "lucide-react";
-import { projects } from "../fixtures/projects";
+import { ReviewInbox } from "../components/ReviewInbox";
 import {
   providerOf,
   type Project,
@@ -35,7 +37,17 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useReading } from "./useReading";
 import { useProjects } from "./useProjects";
 import { Choice } from "../components/Menu";
-import { Reader, Status } from "../components/Reader";
+import { Reader } from "../components/Reader";
+import { Activity } from "../components/Activity";
+import { IssueEditor } from "../components/IssueEditor";
+import { MilestoneManager } from "../components/MilestoneManager";
+import {
+  DraggableIssue,
+  DropGroup,
+  MilestoneDrag,
+  MoveDialog,
+  type MoveChoice,
+} from "../components/MilestoneMove";
 import { APP_NAME } from "../lib/native";
 import { usePreferences } from "./preferences";
 
@@ -66,10 +78,10 @@ function Sidebar({ model }: { model: Model }) {
   const { project: current, select, saved, active, add } = model;
   const { theme, appearance } = usePreferences();
   const [settings, manage] = useState<number>();
-  const [samples, expand] = useState(false);
   const names = sidebarNames(saved);
   const controls = {
     add,
+    sessionOnly: model.sessionOnly,
     projects: saved,
     connectionChanged: model.connectionChanged,
   };
@@ -80,6 +92,7 @@ function Sidebar({ model }: { model: Model }) {
   return (
     <aside>
       <div className="scroll">
+        {current && <ReviewInbox model={model} />}
         {saved.length > 0 && <h2>Projects</h2>}
         {saved.map((p, i) => (
           <div className="projectRow" key={p.id}>
@@ -114,31 +127,22 @@ function Sidebar({ model }: { model: Model }) {
             close={() => manage(undefined)}
           />
         )}
-        {!model.samplesOnly && (
+        {model.canConnect && (
           <ProviderConnection
             {...controls}
             preferred={active && providerOf(active.host)}
           />
         )}
-        {saved.length ? (
-          <h2>
-            <button aria-expanded={samples} onClick={() => expand(!samples)}>
-              <ChevronRight className={samples ? "rotate-90" : ""} />
-              Sample projects
-            </button>
-          </h2>
-        ) : (
-          <h2>Sample projects</h2>
-        )}
-        {(!saved.length || samples) &&
-          projects.map((p, index) => {
+        {model.showSamples && <h2>Sample projects</h2>}
+        {model.showSamples &&
+          model.samples.map((p, index) => {
             const Icon = [Layers, Radio, Shapes][index];
             const count = p.issues.filter((i) => i.unread).length;
             return (
               <button
                 className="w-full"
                 key={p.repo}
-                aria-pressed={p === current}
+                aria-pressed={p.repo === current?.repo}
                 onClick={() => select(p.repo)}
               >
                 <Icon />
@@ -149,7 +153,7 @@ function Sidebar({ model }: { model: Model }) {
           })}
       </div>
       <div className="mt-auto" />
-      {!model.samplesOnly && (
+      {model.canConnect && (
         <>
           <ProviderConnection provider="GitHub" {...controls} />
           <ProviderConnection provider="GitLab" {...controls} />
@@ -168,19 +172,25 @@ function Sidebar({ model }: { model: Model }) {
         <Database />
         {model.samplesOnly
           ? "Samples only"
-          : active
-            ? "Local cache"
-            : "Sample data"}
+          : model.showSamples
+            ? "Sample data"
+            : "Local cache"}
         <span>{model.version}</span>
       </footer>
     </aside>
   );
 }
 
-function order(a: Issue, b: Issue) {
+function order(a: Issue, b: Issue, mode: string) {
   return (
     Number(a.closed) - Number(b.closed) ||
-    b.updated.localeCompare(a.updated) ||
+    (mode === "Manual" &&
+      (a.position ?? Infinity) - (b.position ?? Infinity)) ||
+    (mode === "Created" &&
+      (b.created ?? b.updated).localeCompare(a.created ?? a.updated)) ||
+    (mode !== "Number" &&
+      mode !== "Created" &&
+      b.updated.localeCompare(a.updated)) ||
     b.number - a.number
   );
 }
@@ -222,9 +232,16 @@ function Shell() {
         </Panel>
       )}
       {!hidden && <Separator />}
-      {model.loading ? (
+      {!project ? (
         <Panel id="issues">
-          <p className="empty">Opening workspace…</p>
+          {model.error ? (
+            <div className="blank">
+              <p role="alert">{model.error}</p>
+              <button onClick={model.retryOpen}>Retry</button>
+            </div>
+          ) : (
+            <p className="empty">Opening workspace…</p>
+          )}
         </Panel>
       ) : (
         <Workspace
@@ -249,7 +266,21 @@ function Workspace({
   const [query, search] = useState("");
   const [filter, filterBy] = useState("All");
   const [selection, pick] = useState<number>();
+  const [dragging, setDragging] = useState<Issue>();
+  const [choice, setChoice] = useState<MoveChoice>();
+  const [editing, setEditing] = useState<Issue | "new">();
+  const newIssue = useRef<HTMLButtonElement>(null);
+  const manage = useRef<HTMLButtonElement>(null);
+  const [managing, setManaging] = useState(false);
+  function closeManager() {
+    setManaging(false);
+    requestAnimationFrame(() => manage.current?.focus());
+  }
+  const [focusNumber, setFocusNumber] = useState<number>();
   const prefs = usePreferences();
+  const mode = prefs.sorts[project.repo] ?? "Manual";
+  const [orderError, setOrderError] = useState("");
+  const ordering = useRef(false);
   const [filtered, setFiltered] = useState<Record<string, boolean>>({});
   const { collapsed, fold } =
     query || filter !== "All"
@@ -272,7 +303,9 @@ function Workspace({
     return {
       ...m,
       id,
+      target: project.milestones[index] ?? null,
       items: [] as Issue[],
+      all: [] as Issue[],
       total: 0,
       done: 0,
       shut: collapsed[id] ?? (!term && filter === "All" && !!m.closed),
@@ -288,6 +321,7 @@ function Workspace({
         ? unassigned
         : (byMilestone.get(project.repo + "/" + key) ?? unassigned);
     group.total++;
+    group.all.push(issue);
     if (issue.closed) group.done++;
     if (filter !== "All" && issue.closed !== (filter === "Closed")) continue;
     if (exactNumber !== undefined) {
@@ -306,9 +340,9 @@ function Workspace({
     count++;
   }
   const displayed = groups.filter(
-    (g) => g.items.length || (!term && filter === "All"),
+    (g) => dragging || g.items.length || (!term && filter === "All"),
   );
-  for (const group of displayed) group.items.sort(order);
+  for (const group of displayed) group.items.sort((a, b) => order(a, b, mode));
   const visible = groups.flatMap((g) => (g.shut ? [] : g.items));
   const selected =
     visible.find((i) => (i.id ?? i.number) === selection) ?? visible[0];
@@ -317,6 +351,91 @@ function Workspace({
       pick(selected.id ?? selected.number);
   }, [selected, selection]);
   const reading = useReading(model.active?.id, selected);
+  useEffect(() => {
+    const target = model.jump;
+    if (
+      !target ||
+      !model.cacheReady ||
+      target.project !== (model.active?.id ?? project.repo)
+    )
+      return;
+    model.finishJump();
+    const issue = project.issues.find(
+      (i) => (i.id ?? i.number) === target.issue,
+    );
+    if (!issue) {
+      setOrderError("This issue is no longer cached. Refresh the project.");
+      return;
+    }
+    setOrderError("");
+    search("");
+    filterBy("All");
+    prefs.fold(
+      project.repo +
+        "/" +
+        (model.active
+          ? (issue.milestone_id ?? "none")
+          : (issue.milestone ?? "none")),
+      false,
+    );
+    pick(issue.id ?? issue.number);
+    setFocusNumber(issue.number);
+    reading.open(issue);
+  }, [model, project, prefs, reading]);
+  async function reorder(
+    issue: Issue,
+    { number, after }: { number: number; after: boolean },
+  ) {
+    if (mode !== "Manual" || ordering.current) return;
+    const group = groups.find((g) =>
+      g.items.some((i) => i.number === issue.number),
+    );
+    if (!group) return;
+    const rows = group.all
+      .filter((i) => i.closed === issue.closed)
+      .sort((a, b) => order(a, b, mode));
+    const from = rows.findIndex((i) => i.number === issue.number);
+    if (from < 0 || rows[from].revision !== issue.revision) return;
+    const [row] = rows.splice(from, 1);
+    const target = rows.findIndex((i) => i.number === number);
+    const insertion = target + Number(after);
+    if (target < 0 || insertion === from) return;
+    rows.splice(insertion, 0, row);
+    setOrderError("");
+    ordering.current = true;
+    try {
+      await model.orderIssues(rows);
+      pick(issue.id ?? issue.number);
+      setFocusNumber(issue.number);
+    } catch (e) {
+      setOrderError(
+        typeof e === "string" ? e : "Could not save the local order.",
+      );
+    } finally {
+      ordering.current = false;
+    }
+  }
+  const connected =
+    !model.checkingCli && !model.disconnected && !model.needsCredentials;
+  const canMove = project.milestones.length > 0 && connected;
+  async function move(issue: Issue, destination: string) {
+    const group = groups.find((g) => g.id === destination);
+    if (!group) throw "Milestone no longer available. Refresh the project.";
+    await model.move(issue, group.target);
+    fold(group.id, false);
+    pick(issue.id ?? issue.number);
+    setChoice(undefined);
+    setFocusNumber(issue.number);
+  }
+  useEffect(() => {
+    if (focusNumber === undefined) return;
+    const row = list.current?.querySelector<HTMLButtonElement>(
+      `[data-number="${focusNumber}"]`,
+    );
+    row?.focus({ preventScroll: true });
+    row?.scrollIntoView({ block: "nearest" });
+    setFocusNumber(undefined);
+  }, [focusNumber]);
   function openIssue(i: Issue) {
     pick(i.id ?? i.number);
     reading.open(i);
@@ -334,7 +453,45 @@ function Workspace({
   }
   useEffect(() => {
     function key(e: KeyboardEvent) {
-      if (document.querySelector("[role=menu],dialog[open]")) return;
+      if (dragging || document.querySelector("[role=menu],dialog[open]"))
+        return;
+      if (
+        mode === "Manual" &&
+        e.altKey &&
+        (e.key === "ArrowUp" || e.key === "ArrowDown") &&
+        e.target instanceof HTMLElement &&
+        e.target.dataset.number
+      ) {
+        e.preventDefault();
+        const number = Number(e.target.dataset.number);
+        const items =
+          groups.find((g) => g.items.some((i) => i.number === number))?.items ??
+          [];
+        const index = items.findIndex((i) => i.number === number);
+        const after = e.key === "ArrowDown";
+        const neighbor = items[index + (after ? 1 : -1)];
+        if (neighbor)
+          void reorder(items[index], { number: neighbor.number, after });
+        return;
+      }
+      if (
+        canMove &&
+        selected &&
+        e.key === "m" &&
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !e.altKey &&
+        e.target !== input.current
+      ) {
+        e.preventDefault();
+        const row = visible.find(
+          (i) =>
+            e.target instanceof HTMLElement &&
+            e.target.dataset.number === String(i.number),
+        );
+        setChoice({ issue: row ?? selected });
+        return;
+      }
       if (
         ((e.metaKey || e.ctrlKey) && e.key === "f") ||
         (e.key === "/" && e.target !== input.current)
@@ -373,7 +530,32 @@ function Workspace({
             </button>
             <strong>Issues</strong>
             <span className="muted">{count}</span>
-            <div className="ml-auto">
+            <div className="ml-auto flex">
+              <button
+                ref={manage}
+                aria-label="Manage milestones"
+                title="Manage milestones"
+                onClick={() => setManaging(true)}
+              >
+                <Milestone />
+              </button>
+              <button
+                ref={newIssue}
+                title="New issue"
+                aria-label="New issue"
+                disabled={!connected}
+                onClick={() => setEditing("new")}
+              >
+                <Plus />
+              </button>
+              <Choice
+                label="Sort issues"
+                value={mode}
+                change={(v) => prefs.sort(project.repo, v)}
+                options={["Manual", "Updated", "Created", "Number"]}
+              >
+                <ArrowDownWideNarrow />
+              </Choice>
               <Choice
                 label="Filter issues"
                 value={filter}
@@ -413,6 +595,11 @@ function Workspace({
               </button>
             </div>
           )}
+          {orderError && (
+            <p role="alert" className="syncError">
+              {orderError}
+            </p>
+          )}
           {model.error && (
             <p role="alert" className="syncError">
               {model.error}
@@ -435,9 +622,34 @@ function Workspace({
               <kbd>/</kbd>
             )}
           </label>
-          <div className="scroll" ref={list}>
+          <MilestoneDrag
+            manual={mode === "Manual"}
+            reorder={reorder}
+            list={list}
+            dragging={dragging}
+            setDragging={setDragging}
+            drop={(issue, destination) => {
+              if (
+                !canMove ||
+                groups
+                  .find((g) => g.id === destination)
+                  ?.items.some((i) => i.number === issue.number)
+              )
+                return;
+              if (model.active) setChoice({ issue, destination });
+              else void move(issue, destination);
+            }}
+          >
             {displayed.map((g) => (
-              <div key={g.id}>
+              <DropGroup
+                key={g.id}
+                id={g.id}
+                disabled={
+                  !canMove ||
+                  (!!dragging &&
+                    g.items.some((i) => i.number === dragging.number))
+                }
+              >
                 <button
                   className="groupTitle"
                   aria-expanded={!g.shut}
@@ -456,45 +668,84 @@ function Workspace({
                 </button>
                 {!g.shut &&
                   g.items.map((i) => (
-                    <button
-                      className="issue"
+                    <DraggableIssue
+                      issue={i}
+                      manual={mode === "Manual"}
+                      enabled={canMove}
                       key={i.number}
-                      data-number={i.number}
-                      aria-current={selected === i}
+                      selected={selected === i}
                       onClick={() => openIssue(i)}
-                    >
-                      <Status closed={i.closed} />
-                      <span className="min-w-0 flex-1">
-                        <span className="line-clamp-2">{i.title}</span>
-                        <small>
-                          #{i.number}
-                          {i.labels.length > 0 && (
-                            <>
-                              <i />
-                              <span className="truncate">
-                                {i.labels.map((l) => l.name).join(", ")}
-                              </span>
-                            </>
-                          )}
-                          <time className="ml-auto">
-                            {new Date(i.updated).toLocaleDateString("en-US", {
-                              month: "short",
-                              day: "numeric",
-                              timeZone: "UTC",
-                            })}
-                          </time>
-                        </small>
-                      </span>
-                      {i.unread && <em aria-label="Unread" />}
-                    </button>
+                    />
                   ))}
                 {!g.shut && !g.items.length && (
                   <p className="empty">No issues</p>
                 )}
-              </div>
+              </DropGroup>
             ))}
             {!displayed.length && <p className="empty">No matching issues</p>}
-          </div>
+          </MilestoneDrag>
+          {choice && (
+            <MoveDialog
+              choice={choice}
+              groups={groups}
+              project={model.active}
+              cancel={() => {
+                setChoice(undefined);
+                setFocusNumber(choice.issue.number);
+              }}
+              move={move}
+            />
+          )}
+          {managing && (
+            <MilestoneManager
+              project={model.active}
+              milestones={project.milestones}
+              connected={connected}
+              close={closeManager}
+              save={async (old, draft) => {
+                const key = await model.saveMilestone(old, draft);
+                if (!old || !draft.closed || old.name !== draft.name)
+                  prefs.fold(project.repo + "/" + key, false);
+                closeManager();
+              }}
+            />
+          )}
+          {editing && (
+            <IssueEditor
+              issue={editing === "new" ? undefined : editing}
+              milestones={project.milestones}
+              project={model.active}
+              cancel={() => {
+                setEditing(undefined);
+                if (editing === "new") newIssue.current?.focus();
+                else setFocusNumber(editing.number);
+              }}
+              save={async (details, target) => {
+                if (editing === "new") {
+                  const row = await model.create(details, target);
+                  search("");
+                  filterBy("All");
+                  prefs.fold(
+                    project.repo +
+                      "/" +
+                      (row.milestone_id ?? row.milestone ?? "none"),
+                    false,
+                  );
+                  pick(row.id ?? row.number);
+                  setFocusNumber(row.number);
+                  setOrderError(
+                    row.partial
+                      ? `Created #${row.number}. Check the fields and your write permissions.`
+                      : "",
+                  );
+                } else {
+                  await model.edit(editing, details);
+                  setFocusNumber(editing.number);
+                }
+                setEditing(undefined);
+              }}
+            />
+          )}
         </section>
       </Panel>
       <Separator />
@@ -503,8 +754,25 @@ function Workspace({
           <Reader
             key={selected.id ?? selected.number}
             issue={selected}
+            edit={connected ? () => setEditing(selected) : undefined}
             reading={reading}
-          />
+            review={
+              model.showSamples || selected.review_revision
+                ? {
+                    current: model.isReviewed(selected),
+                    mark: () => model.review(selected),
+                  }
+                : undefined
+            }
+            move={canMove ? () => setChoice({ issue: selected }) : undefined}
+          >
+            <Activity
+              issue={selected}
+              repo={project.repo}
+              project={model.active}
+              connected={connected}
+            />
+          </Reader>
         ) : (
           <div className="blank">
             <Milestone />

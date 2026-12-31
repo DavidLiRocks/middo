@@ -1,4 +1,4 @@
-use crate::domain::{CachedIssue, CachedProject, Issue, Snapshot};
+use crate::domain::{CachedIssue, CachedProject, Entry, Issue, Snapshot};
 use sqlx::{
     sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions},
     types::Json,
@@ -27,6 +27,7 @@ pub async fn open(path: &Path) -> Result<SqlitePool, &'static str> {
         .await
         .map_err(|_| concat!(env!("APP_NAME"), " database migration failed."))?;
     upgrade_read_state(&pool).await.map_err(|_| DB)?;
+    crate::review::upgrade(&pool).await.map_err(|_| DB)?;
     Ok(pool)
 }
 
@@ -146,21 +147,92 @@ pub async fn set_read(
 
 pub async fn cached(pool: &SqlitePool, id: i64) -> sqlx::Result<CachedProject> {
     let mut tx = pool.begin().await?;
-    let issues =
-        sqlx::query_as("SELECT payload,revision,unread FROM issue_read_status WHERE project=?")
-            .bind(id)
-            .fetch_all(&mut *tx)
-            .await?
-            .into_iter()
-            .map(|(Json(issue), revision, unread)| CachedIssue {
-                issue,
-                revision,
-                unread,
-            })
-            .collect();
+    let issues = sqlx::query_as(
+        "SELECT payload,revision,unread,p.position,r.current_revision,
+            r.reviewed IS NOT NULL AND r.reviewed=r.current_revision FROM issue_read_status i
+            LEFT JOIN review_state r ON r.project=i.project AND r.remote_id=i.remote_id
+            LEFT JOIN issue_positions p ON p.project=i.project AND p.issue=i.remote_id
+            AND p.milestone IS json_extract(i.payload,'$.milestone_id')
+            AND p.closed=json_extract(i.payload,'$.closed') WHERE i.project=?",
+    )
+    .bind(id)
+    .fetch_all(&mut *tx)
+    .await?
+    .into_iter()
+    .map(
+        |(Json(issue), revision, unread, position, review_revision, reviewed)| CachedIssue {
+            issue,
+            revision,
+            review_revision,
+            reviewed,
+            unread,
+            position,
+        },
+    )
+    .collect();
     let milestones=sqlx::query_scalar("SELECT payload FROM milestones WHERE project=? ORDER BY json_extract(payload,'$.closed'),remote_id").bind(id).fetch_all(&mut *tx).await?.into_iter().map(|Json(v)|v).collect();
     tx.commit().await?;
     Ok(CachedProject { issues, milestones })
+}
+
+pub async fn activity(
+    pool: &SqlitePool,
+    project: i64,
+    issue: i64,
+) -> sqlx::Result<Option<Vec<Entry>>> {
+    sqlx::query_scalar::<_, Json<Vec<Entry>>>(
+        "SELECT payload FROM issue_activity WHERE project=? AND issue=?",
+    )
+    .bind(project)
+    .bind(issue)
+    .fetch_optional(pool)
+    .await
+    .map(|rows| rows.map(|v| v.0))
+}
+
+pub async fn save_activity(
+    pool: &SqlitePool,
+    project: i64,
+    issue: i64,
+    entries: &[Entry],
+) -> sqlx::Result<()> {
+    if sqlx::query("INSERT OR REPLACE INTO issue_activity SELECT project,remote_id,? FROM issues WHERE project=? AND remote_id=?")
+        .bind(Json(entries)).bind(project).bind(issue).execute(pool).await?.rows_affected()!=1{
+        return Err(sqlx::Error::RowNotFound);
+    }
+    Ok(())
+}
+
+pub async fn order_issues(
+    pool: &SqlitePool,
+    project: i64,
+    milestone: Option<i64>,
+    closed: bool,
+    ids: &[i64],
+) -> Result<(), &'static str> {
+    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await.map_err(|_| DB)?;
+    let current: Vec<i64> = sqlx::query_scalar(
+        "SELECT remote_id FROM issues WHERE project=? AND json_extract(payload,'$.milestone_id') IS ?
+         AND json_extract(payload,'$.closed')=? ORDER BY remote_id")
+        .bind(project).bind(milestone).bind(closed)
+        .fetch_all(&mut *tx).await.map_err(|_| DB)?;
+    let mut supplied = ids.to_vec();
+    supplied.sort_unstable();
+    if current.len() < 2 || supplied != current {
+        return Err("The group changed. Check the latest issues and try again.");
+    }
+    sqlx::query(
+        "INSERT OR REPLACE INTO issue_positions(project,issue,milestone,closed,position)
+        SELECT ?,value,?,?,key FROM json_each(?)",
+    )
+    .bind(project)
+    .bind(milestone)
+    .bind(closed)
+    .bind(Json(ids))
+    .execute(&mut *tx)
+    .await
+    .map_err(|_| DB)?;
+    tx.commit().await.map_err(|_| DB)
 }
 
 // The cursor and both collections become visible in one commit, only after all pages succeed.
@@ -193,7 +265,9 @@ pub async fn save(
             .execute(&mut *tx)
             .await?;
     }
+    let initial = full && crate::review::begin_baseline(&mut tx, id).await?;
     for issue in &data.issues {
+        crate::review::record(&mut tx, id, issue, initial).await?;
         sqlx::query("INSERT OR REPLACE INTO issues VALUES(?,?,?,?)")
             .bind(id)
             .bind(issue.id)
@@ -202,7 +276,18 @@ pub async fn save(
             .execute(&mut *tx)
             .await?;
     }
+    sqlx::query(
+        "DELETE FROM issue_positions AS p WHERE project=? AND NOT EXISTS(
+        SELECT 1 FROM issues i WHERE i.project=p.project AND i.remote_id=p.issue
+        AND json_extract(i.payload,'$.milestone_id') IS p.milestone
+        AND json_extract(i.payload,'$.closed')=p.closed)",
+    )
+    .bind(id)
+    .execute(&mut *tx)
+    .await?;
     if full {
+        sqlx::query("DELETE FROM issue_activity AS a WHERE project=? AND NOT EXISTS (SELECT 1 FROM issues i WHERE i.project=a.project AND i.remote_id=a.issue)")
+            .bind(id).execute(&mut *tx).await?;
         let first = sqlx::query("INSERT OR IGNORE INTO read_baselines VALUES(?)")
             .bind(id)
             .execute(&mut *tx)
@@ -249,6 +334,82 @@ pub async fn save(
 }
 
 #[test]
+fn activity_survives_refresh_but_not_issue_removal() {
+    tauri::async_runtime::block_on(async {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("activity.db");
+        let db = open(&path).await.unwrap();
+        let id = add(&db, "github.com", 7, "org/maps").await.unwrap();
+        let mut data = Snapshot {
+            issues: vec![serde_json::from_value(serde_json::json!({
+                "id":9,"number":7,"title":"Issue","body":"","author":"a","closed":false,
+                "labels":[],"assignees":[],"created":"a","updated":"b","url":"test"
+            }))
+            .unwrap()],
+            milestones: vec![],
+        };
+        save(&db, id, "org/maps", &data, 1, true, 0).await.unwrap();
+        let rows = [Entry {
+            key: "n:1".into(),
+            created: "a".into(),
+            author: "a".into(),
+            body: "Hello".into(),
+            system: false,
+        }];
+        assert!(save_activity(&db, id, 8, &rows).await.is_err());
+        save_activity(&db, id, 9, &rows).await.unwrap();
+        save(&db, id, "org/maps", &data, 2, true, 0).await.unwrap();
+        db.close().await;
+        let db = open(&path).await.unwrap();
+        assert_eq!(
+            activity(&db, id, 9).await.unwrap().unwrap()[0].body,
+            "Hello"
+        );
+        assert!(!cached(&db, id).await.unwrap().issues[0].unread);
+        data.issues.clear();
+        save(&db, id, "org/maps", &data, 3, true, 0).await.unwrap();
+        assert!(activity(&db, id, 9).await.unwrap().is_none());
+    })
+}
+
+#[test]
+fn manual_positions_survive_sync_and_relaunch_but_cannot_mix_groups() {
+    tauri::async_runtime::block_on(async {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("test.db");
+        let db = open(&path).await.unwrap();
+        let id = add(&db, "github.com", 7, "team/tools").await.unwrap();
+        let rows=Snapshot{issues:(1..=4).map(|i|serde_json::from_value(serde_json::json!({
+            "id":i,"number":i,"title":"test","author":"a","body":"","created":"a","updated":"b","url":"test",
+            "labels":[],"assignees":[],"closed":i==3,"milestone_id":if i==4{Some(8)}else{None}
+        })).unwrap()).collect(),milestones:vec![]};
+        save(&db, id, "team/tools", &rows, 1, true, 0)
+            .await
+            .unwrap();
+        order_issues(&db, id, None, false, &[2, 1]).await.unwrap();
+        for ids in [[2, 2], [2, 3], [4, 1], [1, 9]] {
+            assert!(order_issues(&db, id, None, false, &ids).await.is_err());
+        }
+        save(&db, id, "team/tools", &rows, 2, true, 0)
+            .await
+            .unwrap();
+        db.close().await;
+        let db = open(&path).await.unwrap();
+        let cache = cached(&db, id).await.unwrap();
+        assert!(cache.issues.iter().all(|i| !i.unread));
+        assert_eq!(
+            cache
+                .issues
+                .iter()
+                .find(|r| r.issue.id == 2)
+                .unwrap()
+                .position,
+            Some(0)
+        );
+    })
+}
+
+#[test]
 fn upgrade_only_seeds_completed_projects() {
     tauri::async_runtime::block_on(async {
         let db = SqlitePoolOptions::new()
@@ -279,8 +440,25 @@ fn upgrade_only_seeds_completed_projects() {
             .execute(&db)
             .await
             .unwrap();
+        sqlx::raw_sql(include_str!("../migrations/0003_project_settings.sql"))
+            .execute(&db)
+            .await
+            .unwrap();
+        sqlx::raw_sql(include_str!("../migrations/0007_review.sql"))
+            .execute(&db)
+            .await
+            .unwrap();
+        sqlx::raw_sql(include_str!("../migrations/0005_issue_positions.sql"))
+            .execute(&db)
+            .await
+            .unwrap();
         upgrade_read_state(&db).await.unwrap();
+        crate::review::upgrade(&db).await.unwrap();
         let row = cached(&db, completed).await.unwrap().issues.remove(0);
+        assert!(row.review_revision.is_some() && !row.reviewed);
+        assert!(cached(&db, pending).await.unwrap().issues[0]
+            .review_revision
+            .is_none());
         assert!(!row.unread);
         assert!(cached(&db, pending).await.unwrap().issues[0].unread);
         set_read(&db, completed, 3, &row.revision, false)

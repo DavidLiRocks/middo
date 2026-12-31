@@ -50,7 +50,7 @@ impl Site {
         &self.0
     }
 
-    fn api(&self, path: &str) -> String {
+    pub(super) fn api(&self, path: &str) -> String {
         format!("{}/api/v4/{path}", self.as_str())
     }
 }
@@ -108,13 +108,21 @@ impl TryFrom<Project> for Repository {
     }
 }
 
-async fn get(client: &Client, token: &str, url: String) -> Result<Response, &'static str> {
-    let project_request = url.contains("/api/v4/projects/");
+pub(super) fn credential(token: &str) -> Result<HeaderValue, &'static str> {
     let mut credential = HeaderValue::from_str(token).map_err(|_| REJECTED)?;
     credential.set_sensitive(true);
+    Ok(credential)
+}
+
+pub(super) async fn get(
+    client: &Client,
+    token: &str,
+    url: String,
+) -> Result<Response, &'static str> {
+    let project_request = url.contains("/api/v4/projects/");
     let response = client
         .get(url)
-        .header("PRIVATE-TOKEN", credential)
+        .header("PRIVATE-TOKEN", credential(token)?)
         .send()
         .await
         .map_err(|_| "Cannot reach GitLab. Check the site URL, network and HTTPS certificate.")?;
@@ -189,10 +197,15 @@ pub async fn discover(site: &Site, token: &str) -> Result<Discovery, &'static st
     discover_with(site, |url| get(&client, token, url)).await
 }
 
-async fn discover_with<F: Future<Output = Result<Response, &'static str>>>(
+pub async fn account_id(site: &Site, token: &str) -> Result<u64, &'static str> {
+    let client = client()?;
+    Ok(account(site, |url| get(&client, token, url)).await?.id)
+}
+
+async fn account<F: Future<Output = Result<Response, &'static str>>>(
     site: &Site,
     mut request: impl FnMut(String) -> F,
-) -> Result<Discovery, &'static str> {
+) -> Result<Account, &'static str> {
     let mut fetch = |path: &str| request(site.api(path));
     let info = fetch("personal_access_tokens/self")
         .await?
@@ -213,15 +226,22 @@ async fn discover_with<F: Future<Output = Result<Response, &'static str>>>(
     if user.id == 0 || info.user_id != user.id || user.username.trim().is_empty() {
         return Err(INVALID);
     }
-    let account = Account {
+    Ok(Account {
         id: user.id,
         login: user.username,
-    };
+    })
+}
+
+async fn discover_with<F: Future<Output = Result<Response, &'static str>>>(
+    site: &Site,
+    mut request: impl FnMut(String) -> F,
+) -> Result<Discovery, &'static str> {
+    let account = account(site, &mut request).await?;
     let mut repositories = Vec::new();
     for page in 1..=100 {
-        let response = fetch(&format!(
+        let response = request(site.api(&format!(
             "projects?membership=true&order_by=id&sort=asc&per_page=100&page={page}"
-        ))
+        )))
         .await?;
         let next = more(response.headers(), page)?;
         let batch = response.json::<Vec<Project>>().await.map_err(|_| INVALID)?;
@@ -277,13 +297,15 @@ struct Ticket {
 #[derive(Deserialize)]
 struct Release {
     id: i64,
+    project_id: Option<i64>,
+    group_id: Option<i64>,
     title: String,
     description: Option<String>,
     due_date: Option<String>,
     state: String,
 }
 
-async fn pages<
+pub(super) async fn pages<
     T: serde::de::DeserializeOwned,
     F: Future<Output = Result<Response, &'static str>>,
 >(
@@ -381,6 +403,7 @@ fn normalize(
         }
         milestones.push(Milestone {
             id: m.id,
+            inherited: m.group_id.is_some() || m.project_id != Some(remote),
             name: m.title,
             closed: m.state == "closed",
             description: m.description,
@@ -501,6 +524,7 @@ mod tests {
             let first = &data.issues[0];
             assert_eq!((first.id, first.number), (910, 7));
             assert_eq!(first.milestone_id, Some(data.milestones[0].id));
+            assert!(data.milestones[0].inherited);
             assert_eq!(first.labels[0].id, 19);
             assert_eq!(first.assignees, ["max"]);
             assert_eq!(first.author, "sam");

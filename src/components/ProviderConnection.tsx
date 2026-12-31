@@ -23,6 +23,7 @@ const DEFAULT_SITE = "https://gitlab.com";
 
 type Props = {
   provider?: Provider;
+  sessionOnly?: boolean;
   preferred?: Provider;
   add: (projects: Selection[]) => Promise<AddFailure[]>;
   projects: Saved[];
@@ -30,7 +31,7 @@ type Props = {
 };
 
 export function ProviderConnection(props: Props) {
-  const { add, projects, connectionChanged } = props;
+  const { add, projects, connectionChanged, sessionOnly } = props;
   const title = useId();
   const [provider, setProvider] = useState<Provider>(
     props.provider ?? "GitHub",
@@ -79,6 +80,14 @@ export function ProviderConnection(props: Props) {
   const [editing, edit] = useState(false);
   const [confirm, ask] = useState(false);
   const [saved, hasSaved] = useState(false);
+  function previousSite() {
+    const sites = new Set(
+      projects
+        .filter((p) => providerOf(p.host) === "GitLab")
+        .map((p) => p.host),
+    );
+    return sessionOnly && sites.size === 1 ? [...sites][0] : DEFAULT_SITE;
+  }
   async function run(
     label: string,
     action: () => Promise<Discovery | null>,
@@ -93,7 +102,9 @@ export function ProviderConnection(props: Props) {
       const result = await action();
       if (current !== session.current) return;
       setData(result);
-      if (target === "GitLab") setSite(result?.site ?? DEFAULT_SITE);
+      if (target === "GitLab") {
+        setSite(result?.site ?? previousSite());
+      }
       const host = target === "GitLab" ? result?.site : "github.com";
       select((old) =>
         old.filter(
@@ -108,6 +119,7 @@ export function ProviderConnection(props: Props) {
     } catch (e) {
       if (current !== session.current) return;
       if (isCredentialError(e)) {
+        if (sessionOnly && target === "GitLab") setSite(previousSite());
         setCredentialError(true);
         setError(e.credentials);
       } else if (target === "GitLab" && isGitlabDiscoveryError(e)) {
@@ -121,6 +133,14 @@ export function ProviderConnection(props: Props) {
     } finally {
       if (current === session.current) setBusy("");
     }
+  }
+  function connect(action: () => Promise<Discovery>) {
+    if (password.current) password.current.value = "";
+    void run(`Checking ${provider} and loading ${collection}…`, async () => {
+      const result = await action();
+      connectionChanged(provider, isGitlab ? result.site! : "github.com");
+      return result;
+    });
   }
   function refresh(target = provider, retryCredentials = false) {
     setProvider(target);
@@ -231,9 +251,10 @@ export function ProviderConnection(props: Props) {
               {confirm ? (
                 <>
                   <p>
-                    Remove the saved token from this device? It will remain
-                    valid on {provider} until you revoke it there. Cached
-                    projects remain on this device.
+                    {sessionOnly
+                      ? `Disconnect ${provider} and stop automatic reconnection? Your CLI login will not change.`
+                      : `Remove the saved token from this device? It will remain valid on ${provider} until you revoke it there.`}{" "}
+                    Cached projects remain on this device.
                   </p>
                   <div className="actions">
                     <button autoFocus onClick={() => ask(false)}>
@@ -249,7 +270,7 @@ export function ProviderConnection(props: Props) {
                         })
                       }
                     >
-                      Remove token
+                      {sessionOnly ? "Disconnect" : "Remove token"}
                     </button>
                   </div>
                 </>
@@ -264,22 +285,14 @@ export function ProviderConnection(props: Props) {
                       setError("Enter a personal access token.");
                       return;
                     }
-                    void run(
-                      `Validating token and loading ${collection}…`,
-                      async () => {
-                        const result = isGitlab
-                          ? await gitlab.connect(token, site.trim())
-                          : await github.connect(token);
-                        connectionChanged(
-                          provider,
-                          isGitlab ? result.site! : "github.com",
-                        );
-                        return result;
-                      },
+                    connect(() =>
+                      isGitlab
+                        ? gitlab.connect(token, site.trim())
+                        : github.connect(token),
                     );
                   }}
                 >
-                  {isGitlab ? (
+                  {isGitlab && (
                     <>
                       <label className="mt-4 block">
                         GitLab site URL
@@ -301,14 +314,43 @@ export function ProviderConnection(props: Props) {
                       </label>
                       <p>
                         Use GitLab.com or your organization’s HTTPS address,
-                        including any installation path. Leave off /api/v4.
-                      </p>
-                      <p>
-                        On that site, go to Edit profile → Access → Personal
-                        access tokens. Create a token with only{" "}
-                        <strong>read_api</strong> (Legacy token, if prompted).
+                        including any installation path. Leave off /api/v4 and
+                        the project path.
                       </p>
                     </>
+                  )}
+                  {sessionOnly && (
+                    <>
+                      <p>
+                        Use your {isGitlab ? "glab" : "gh"} login to reconnect
+                        automatically on launch. Middo Local remembers the site
+                        and account ID, never the token. A pasted token works
+                        only until you quit and turns off automatic
+                        reconnection.
+                      </p>
+                      <button
+                        type="button"
+                        className="primary"
+                        onClick={() =>
+                          connect(() =>
+                            isGitlab
+                              ? gitlab.connectCli(site.trim())
+                              : github.connectCli(),
+                          )
+                        }
+                      >
+                        Use {provider} CLI
+                      </button>
+                    </>
+                  )}
+                  {isGitlab ? (
+                    <p>
+                      On that site, go to Edit profile → Access → Personal
+                      access tokens. Choose <strong>read_api</strong> for
+                      reading and local review or <strong>api</strong> to write
+                      issues, milestones or comments (Legacy token, if
+                      prompted).
+                    </p>
                   ) : (
                     <>
                       <p>
@@ -318,9 +360,10 @@ export function ProviderConnection(props: Props) {
                         repositories you want to browse.
                       </p>
                       <p>
-                        Set Issues and Metadata to Read-only. No write
-                        permissions are needed. Organization access may require
-                        approval.
+                        Set Issues and Metadata to Read-only for reading and
+                        local review. To write issues, milestones or comments,
+                        set Issues to Read and write. Organization access may
+                        require approval.
                       </p>
                     </>
                   )}
@@ -337,13 +380,15 @@ export function ProviderConnection(props: Props) {
                       placeholder="Paste token"
                     />
                   </label>
-                  <p>
-                    {APP_NAME} verifies your account and {item} list before{" "}
-                    {saved
-                      ? "replacing the saved connection"
-                      : "saving the token"}{" "}
-                    in your OS credential store.
-                  </p>
+                  {!sessionOnly && (
+                    <p>
+                      {APP_NAME} verifies your account and {item} list before{" "}
+                      {saved
+                        ? "replacing the saved connection"
+                        : "saving the token"}{" "}
+                      in your OS credential store.
+                    </p>
+                  )}
                   <div className="actions">
                     {saved && (
                       <button
@@ -357,11 +402,13 @@ export function ProviderConnection(props: Props) {
                       </button>
                     )}
                     <button className="primary">
-                      {saved
-                        ? isGitlab
-                          ? "Save connection"
-                          : "Replace token"
-                        : "Connect"}
+                      {sessionOnly
+                        ? "Connect with token"
+                        : saved
+                          ? isGitlab
+                            ? "Save connection"
+                            : "Replace token"
+                          : "Connect"}
                     </button>
                   </div>
                 </form>
@@ -395,7 +442,9 @@ export function ProviderConnection(props: Props) {
                             edit(true);
                           }}
                         >
-                          {isGitlab ? "Edit connection" : "Replace token"}
+                          {isGitlab || sessionOnly
+                            ? "Edit connection"
+                            : "Replace token"}
                         </button>
                       </>
                     )}

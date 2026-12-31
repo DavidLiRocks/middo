@@ -1,4 +1,37 @@
-import type { Issue, Project } from "../lib/projects";
+import type { InboxRow, Issue, Project } from "../lib/projects";
+
+export function sampleRevision(issue: Issue) {
+  return JSON.stringify([issue.title, issue.body, issue.closed]);
+}
+
+export function sampleInbox(
+  samples: Project[],
+  reviewed: Record<string, string>,
+) {
+  const rows: InboxRow[] = [];
+  for (const project of samples) {
+    const original = projects.find((p) => p.repo === project.repo);
+    for (const i of project.issues) {
+      const first = original?.issues.find((row) => row.number === i.number);
+      const last = reviewed[project.repo + "/" + i.number];
+      const baseline =
+        first && !first.unread ? sampleRevision(first) : undefined;
+      if (sampleRevision(i) === (last ?? baseline)) continue;
+      rows.push({
+        project: project.repo,
+        issue: i.number,
+        number: i.number,
+        title: i.title,
+        updated: i.updated,
+        closed: i.closed,
+        reason: last ? "Changed since review" : baseline ? "Changed" : "New",
+      });
+    }
+  }
+  return rows.sort(
+    (a, b) => b.updated.localeCompare(a.updated) || b.number - a.number,
+  );
+}
 function ticket(
   number: number,
   title: string,
@@ -18,6 +51,7 @@ function ticket(
     closed,
     unread,
     updated: "2026-06-" + String(day).padStart(2, "0"),
+    created: new Date(Date.UTC(2026, 4, 1, number)).toISOString(),
     author: ["Maya Chen", "Eli Brooks", "Ana Costa"][number % 3],
   };
 }

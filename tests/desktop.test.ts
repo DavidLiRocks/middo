@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { join, resolve } from "node:path";
+import { homedir } from "node:os";
+import { delimiter, join, resolve } from "node:path";
 import { desktop } from "../scripts/desktop.mts";
 
 const { execute } = vi.hoisted(() => ({ execute: vi.fn() }));
@@ -30,6 +31,61 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.resetAllMocks();
+});
+
+it("starts the native sample without signing and keeps the existing PATH first", () => {
+  process.env.PATH = "/usr/bin";
+  desktop("dev");
+  expect(execute).toHaveBeenCalledOnce();
+  expect(execute.mock.calls[0][1].slice(1)).toEqual(["dev"]);
+  expect(process.env.PATH.split(delimiter)).toEqual([
+    "/usr/bin",
+    join(homedir(), ".cargo", "bin"),
+  ]);
+  expect(launch).not.toHaveBeenCalled();
+});
+
+it("bundles the macOS sample separately from the release app", () => {
+  process.env.CARGO_HOME = "/custom cargo";
+  process.env.PATH = join(process.env.CARGO_HOME, "bin");
+  desktop("sample");
+  expect(process.env.PATH).toBe(join("/custom cargo", "bin"));
+  expect(execute).toHaveBeenCalledOnce();
+  expect(execute.mock.calls[0][1].slice(1)).toEqual([
+    "build",
+    "--debug",
+    "--bundles",
+    "app",
+    "--config",
+    JSON.stringify({ identifier: "app.middo.desktop.sample" }),
+  ]);
+});
+
+it("opts only the local Mac bundle into real session connections", () => {
+  desktop("local");
+  expect(execute).toHaveBeenCalledOnce();
+  expect(execute.mock.calls[0][1].slice(1)).toEqual([
+    "build",
+    "--debug",
+    "--features",
+    "local-workspace",
+    "--bundles",
+    "app",
+    "--config",
+    JSON.stringify({
+      identifier: "app.middo.desktop.local",
+      productName: "Middo Local",
+    }),
+  ]);
+});
+
+it("keeps desktop development portable but limits macOS packaging to Macs", () => {
+  Object.defineProperty(process, "platform", { value: "linux" });
+  desktop("dev");
+  expect(execute.mock.calls[0][1].slice(1)).toEqual(["dev"]);
+  expect(() => desktop("sample")).toThrow("requires a Mac");
+  expect(() => desktop("local")).toThrow("requires a Mac");
+  expect(execute).toHaveBeenCalledOnce();
 });
 
 it("passes the opt-in flag to the app without Apple tools on other platforms", () => {

@@ -245,6 +245,45 @@ progress::-moz-progress-bar {
 .issue > svg {
   margin-top: 2px;
 }
+.issue[title] {
+  cursor: grab;
+  touch-action: none;
+}
+.issue[data-dragging] {
+  opacity: 0.45;
+}
+.issue[data-insert="before"] {
+  box-shadow: inset 0 2px var(--accent);
+}
+.issue[data-insert="after"] {
+  box-shadow: inset 0 -2px var(--accent);
+}
+.dropTarget,
+.issueGhost {
+  border-radius: var(--radius-sm);
+  box-shadow: inset 0 0 0 1px var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, var(--paper));
+}
+.dropTarget .groupTitle {
+  color: var(--accent);
+}
+.issueGhost {
+  padding: 10px 12px;
+  cursor: grabbing;
+}
+.moveDialog select {
+  display: block;
+  width: 100%;
+  border: 1px solid var(--line);
+  background: var(--side);
+  border-radius: var(--radius-sm);
+  padding: 8px;
+  margin-top: 6px;
+}
+.meta button {
+  padding: 3px 6px;
+  margin-left: -6px;
+}
 .issue small {
   margin-top: 5px;
   font-weight: 400;
@@ -289,6 +328,25 @@ h1 {
   margin-top: 16px;
   font-size: 12px;
   font-weight: 550;
+}
+.activity,
+.entry {
+  border-top: 1px solid var(--line);
+  margin-top: 20px;
+  padding: 14px 0;
+  overflow-wrap: anywhere;
+}
+.activity button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink);
+  font-weight: 550;
+  padding: 5px;
+}
+.entry .markdown,
+.entry > p {
+  margin-top: 8px;
 }
 .author b {
   display: grid;
@@ -462,6 +520,33 @@ pre code {
   color: var(--ink);
   font-weight: 550;
 }
+.connection.editor {
+  width: min(660px, 92vw);
+}
+.reviewQueue[open] {
+  display: flex;
+  flex-direction: column;
+}
+.inboxItem {
+  padding: 12px 8px;
+  text-align: left;
+  width: 100%;
+  border-bottom: 1px solid var(--line);
+}
+.inboxItem small {
+  margin-top: 5px;
+}
+.editor label {
+  display: block;
+  margin-top: 12px;
+}
+.editor textarea {
+  resize: vertical;
+  line-height: 1.55;
+  min-height: 54px;
+}
+.editor select,
+.connection textarea,
 .connection input:not([type="checkbox"]) {
   width: 100%;
   display: block;
@@ -472,6 +557,7 @@ pre code {
   border-radius: 6px;
   font-weight: 400;
 }
+.connection textarea:focus,
 .connection input:focus {
   outline: 1px solid var(--accent);
 }
